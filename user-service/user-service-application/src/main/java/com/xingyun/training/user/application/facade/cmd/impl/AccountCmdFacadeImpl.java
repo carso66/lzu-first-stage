@@ -96,15 +96,19 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     /** 修改密码。 */
     @Override
     public void changePassword(Long accountId, ChangePasswordRequest request) {
-        // TODO 第一周作业：参考 AccountDomainFacade.changePassword
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        PasswordAbility passwordAbility = passwordAbilityProvider.getDefault();
+        accountDomainFacade.changePassword(
+                accountId,
+                request.getOldPassword(),
+                request.getNewPassword(),
+                passwordAbility);
     }
 
     /** 修改状态。 */
     @Override
     public void updateStatus(Long accountId, Integer status) {
-        // TODO 第一周作业：UserStatusEnum.from + AccountDomainFacade.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        UserStatusEnum userStatus = UserStatusEnum.from(status);
+        accountDomainFacade.updateStatus(accountId, userStatus);
     }
 
     /**
