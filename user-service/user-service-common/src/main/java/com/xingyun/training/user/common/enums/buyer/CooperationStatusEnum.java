@@ -10,6 +10,7 @@ import com.xingyun.training.user.common.exception.UserServiceErrorCode;
  * @date : 2026-11-30
  **/
 public enum CooperationStatusEnum {
+
     IN_PROGRESS(1),
     TERMINATED(2);
 

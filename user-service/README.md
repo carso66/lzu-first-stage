@@ -16,7 +16,7 @@ java -jar user-service/user-service-server/target/user-service-server-1.0.0-SNAP
 
 默认 `local` 使用内存 H2。可以切换到独立 H2 与本机 Nacos，`dev` 使用内部 MySQL 与 Nacos。详见 [环境配置与启动](../tools/README.md)。
 
-- Swagger：http://localhost:8081/swagger-ui.html
+- Swagger：http://localhost:8081/swagger-ui.html（登录后复制 `data.token`，点击右上角 **Authorize** 直接粘贴裸 Token，无需手写 `Bearer ` 前缀）
 - H2 Console：http://localhost:8081/h2-console
 - Health：http://localhost:8081/actuator/health
 
@@ -75,7 +75,7 @@ Converter 使用 `INSTANCE = Mappers.getMapper(...)` 静态引入，不做 Sprin
 - `SellerDomainService`（`create`、`assertEnabled`、`updateProfile`）领域规则示例、`SellerController` 与 `SellerFacadeImpl` 入口透传。
 - TokenAbility（JWT 实现）、PasswordAbility（BCrypt 实现）、SmsProxy（`infrastructure-port` 外部 HTTP 调用降级示例）、TokenInterceptor。
 - Account/Buyer 的 PO、Mapper、RepositoryImpl、Converter。
-- H2 启动 + schema.sql + Swagger。
+- H2 启动 + schema.sql + Swagger（含 `OpenApiConfig` 全局 Bearer JWT 鉴权、免鉴权白名单标识与中文接口/字段注解）。
 
 ### 第一周作业（TODO）
 
@@ -122,6 +122,7 @@ mvn -f user-service/pom.xml clean test
 | server | UserServiceApplicationTests | 核心 Facade/Ability Bean 装配与 Token 签发解析闭环 |
 | server | BuyerRegisterIntegrationTest | 注册 → 登录 → 详情查询全链路（H2 真实落库） |
 | server | SmsCodeIntegrationTest | 短信验证码外部调用/降级 |
+| server | SwaggerOpenApiIntegrationTest | Swagger UI / `/v3/api-docs`、Bearer 鉴权配置、白名单标识及 401/409 验证 |
 
 ## 6. curl 示例
 
