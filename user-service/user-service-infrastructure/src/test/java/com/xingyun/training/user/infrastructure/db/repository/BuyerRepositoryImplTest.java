@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
  * <p> @description 单元测试：BuyerRepositoryImplTest，按 AAA（Arrange / Act / Assert）组织。
  *
  * @author : 训练项目组
- * @date : 2026-12-02
+ * @date : 2026-12-02.
  **/
 class BuyerRepositoryImplTest {
 
