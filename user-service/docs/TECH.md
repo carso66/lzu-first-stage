@@ -2,9 +2,10 @@
 
 ## 文档变更日志
 
-| 日期 | 版本 | 改动人 | 内容 |
-|---|---|---|---|
-| 2026-11-28 | 1.0.0 | 训练项目组 | 初始化 |
+| 日期 | 版本 | 改动人   | 内容                                 |
+|---|---|-------|------------------------------------|
+| 2026-11-28 | 1.0.0 | 训练项目组 | 初始化                                |
+| 2026-12-09 | 1.1.0 | 郑楚鑫   | S1 需求评审：补需求边界四对齐、卖家注册业务流程图、卖家注册时序图 |
 
 ## 1. 术语
 
@@ -20,7 +21,7 @@
 
 - 账号：创建、登录、详情、分页、启停、改密（另保留短信验证码示例接口用于演示外部能力防腐隔离）。
 - 买家：注册、详情、分页、修改、启停。
-- 卖家：注册、详情、分页、修改、启停。
+- 卖家：注册 （同一事务）、详情、分页、修改、启停。
 - 鉴权：登录、注册、短信验证码示例放行，其余接口校验 token。
 - 不做：地址、会员、RBAC、真实短信渠道、第三方登录。
 
@@ -31,6 +32,21 @@
 | 买家 | 注册、登录、查看自己、修改资料 |
 | 卖家 | 注册、登录、查看自己、修改资料 |
 | 运营 | 查账号/买家/卖家、启停账号 |
+
+卖家注册业务流程图
+```mermaid
+flowchart TD
+    A["卖家提交注册信息<br/>账号 / 手机号 / 密码 / 店铺名"] --> B{"必填项与格式校验通过?"}
+    B -->|"否"| C["提示参数非法<br/>拒绝注册，无写入"]
+    B -->|"是"| D{"账号已被使用?"}
+    D -->|"是"| E["提示账号冲突<br/>拒绝注册，无写入"]
+    D -->|"否"| F{"手机号已被使用?"}
+    F -->|"是"| G["提示手机号冲突<br/>拒绝注册，无写入"]
+    F -->|"否"| H["创建卖家账号并创建卖家档案"]
+    H --> I{"两项写入全部成功?"}
+    I -->|"是"| J["注册成功<br/>卖家可登录查看档案"]
+    I -->|"否"| K["注册失败<br/>两项均未新增，原子回滚"]
+```
 
 ## 4. 领域模型
 
@@ -131,6 +147,19 @@
     Client（Bearer token）→ TokenInterceptor
       → TokenAbility.parse → UserContextHolder
       → AccountQueryFacade.detail(accountId) → AccountRepository.findById
+
+### 6.4 注册卖家
+
+    Client → SellerFacade.register
+      → SellerCmdFacade.register（@Transactional）
+        → AccountDomainFacade.getByAccount（查到 Account ≠ null 则抛 ACCOUNT_EXISTS）
+        → AccountDomainFacade.getByPhone（查到 Account ≠ null 则抛 PHONE_EXISTS）
+        → AccountDomainFacade.create（BCrypt, role=SELLER）
+          → AccountRepository.save
+        → SellerDomainService.create（组装 Seller，复用 AccountInfo，shopName）
+        → SellerDomainFacade.create
+          → SellerRepository.save（accountId）
+      ← SellerResponse（手机号已脱敏）
 
 ## 7. 接口设计
 
