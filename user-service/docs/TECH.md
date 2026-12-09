@@ -5,6 +5,7 @@
 | 日期 | 版本 | 改动人 | 内容 |
 |---|---|---|---|
 | 2026-11-28 | 1.0.0 | 训练项目组 | 初始化 |
+| 2026-12-08 | 1.1.0 | 任宇航 | 补充 W1 卖家（Seller）增量交付说明：需求评审结论、卖家注册业务流程图与时序图、实现要点、测试补充、环境启动实测、风险待确认；并修正 §4.1 聚合描述 |
 
 ## 1. 术语
 
@@ -38,9 +39,9 @@
 
 | 聚合根 | 内部对象 | 职责 |
 |---|---|---|
-| Account | Password（VO） | 登录、角色、状态、改密 |
-| Buyer | 无（基础字段） | 买家资料、合作状态 |
-| Seller | 无（基础字段） | 卖家资料、店铺名 |
+| Account | AccountInfo（实体）、Password/Phone/UserContext（VO） | 登录、角色、状态、改密 |
+| Buyer | BuyerInfo（实体），复用 AccountInfo | 买家资料、合作状态 |
+| Seller | SellerInfo（实体），复用 AccountInfo | 卖家资料、店铺名、启停状态 |
 
 ### 4.2 关键不变性
 
@@ -209,8 +210,12 @@
 | 1001 | 账号已存在 |
 | 1002 | 登录失败 |
 | 1003 | 账号禁用 |
+| 1004 | 手机号已存在 |
+| 1008 | 状态值非法 |
+| 1012 | 账号或手机号已存在 |
 | 2001 | 买家不存在 |
 | 3001 | 卖家不存在 |
+| 3002 | 卖家已禁用 |
 
 ## 10. 测试
 
@@ -256,3 +261,132 @@
   - 卖家：`SellerRepositoryImpl`、`SellerDomainFacadeImpl`、`SellerCmdFacadeImpl`、`SellerQueryFacadeImpl` 完整实现。
   - 对应分层单测与集成测试。
 - 验收：Swagger/curl 可完成登录 → 查账号详情 → 注册买家 → 查买家详情 → 注册卖家 → 查卖家详情。
+
+## 15. W1 用户域设计
+
+### 15.1 需求评审结论（卖家注册）
+
+| # | 问题 | 结论 |
+|---|---|---|
+| 1 | 卖家与账号是什么关系？ | 卖家必须关联一个 `role=SELLER` 的账号，两者 1:1 |
+| 2 | 同一账号或手机号重复注册如何表现？ | 拒绝注册并返回 **409**，不产生脏数据 |
+| 3 | 账号写入成功、卖家写失败，能否只留账号？ | **不能**，两表必须同事务回滚 |
+| 4 | 本周不做什么？ | 地址、会员、复杂 RBAC、真实短信渠道、第三方登录、分布式事务 |
+
+### 15.2 业务流程图（卖家注册）
+
+> 面向业务视角，不写类名与 SQL；每个判断都有“是/否”出口和明确失败终点。
+
+```mermaid
+flowchart TD
+    A["提交注册信息<br/>账号 / 密码 / 姓名 / 手机号 / 店铺名"] --> B{"必填校验通过？"}
+    B -- "否" --> C["400 参数错误<br/>不写任何表"]
+    B -- "是" --> D{"账号已存在？"}
+    D -- "是" --> E["409 账号已存在<br/>不写任何表"]
+    D -- "否" --> F["创建 SELLER 角色账号<br/>（密码 BCrypt）"]
+    F --> G["创建卖家档案<br/>（关联新账号 id）"]
+    G --> H{"两次写入都成功？"}
+    H -- "是" --> I["注册成功<br/>返回卖家详情（手机号脱敏）"]
+    H -- "否" --> J["账号回滚<br/>两表均无新记录，返回 5xx"]
+    F -. "手机号唯一索引冲突" .-> L["409 账号或手机号已存在<br/>事务回滚"]
+```
+
+### 15.3 技术时序图（卖家注册）
+
+> §6 已给出登录、注册买家、详情三条时序，此处只补卖家注册；其余卖家接口均为单表操作，不单独画图。
+
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    participant Ctrl as SellerController
+    participant Cmd as SellerCmdFacadeImpl
+    participant Acc as AccountDomainFacade
+    participant Sell as SellerDomainFacade
+
+    Client->>Ctrl: POST /api/sellers/register
+    Note over Ctrl: @Valid 校验失败直接 400
+    Ctrl->>Cmd: register(request)
+    Note over Cmd: @Transactional（§8.3）：account + seller 同事务
+    Cmd->>Acc: getByAccount(account)
+    alt 账号已存在
+        Cmd-->>Client: BizException(ACCOUNT_EXISTS) → 409
+    else 账号可用
+        Cmd->>Acc: create(account)  // role=SELLER，password=BCrypt
+        Acc-->>Cmd: savedAccount（含自增 id）
+        Cmd->>Sell: create(SellerDomainService.create(savedAccount, ...))
+        Sell-->>Cmd: savedSeller
+        Cmd-->>Client: 200 SellerResponse（手机号脱敏）
+    end
+```
+
+### 15.4 卖家实现要点
+
+| 主题 | 要点 | 关联章节 |
+|---|---|---|
+| 聚合复用 | `Seller` = `SellerInfo` + 复用同一份 `AccountInfo`，`seller` 表不冗余账号字段 | §4.1 |
+| 账号回填 | 详情 `getById` 单条回填；分页 `enrichList` + `accountRepository.findByIds` 一次性批量回填，避免 N+1 | §4.1 |
+| 局部更新 | `update` 走 `Repository.update(id, Consumer)`，深拷贝 before/after 后逐字段比较，只 `UPDATE` 变化字段，无变化不落库 | §14 |
+| 状态校验 | `UserStatusEnum.from` 非法值抛 `STATUS_INVALID`；`updateStatus` 先 `getById` 判存在 | §9 |
+| 分页查询 | `LIKE name/phone/shop_name` + `status` 等值 + `ORDER BY id DESC` | §7 |
+| 索引理由 | `uk_seller_account(account_id)` 保证 1:1 且可按账号查；`status` 不建单列索引（区分度低、回表成本高） | §5 |
+| 对象转换 | `SellerConverter` / `SellerPOConverter` 静态 `INSTANCE`，`@AfterMapping` 负责手机号脱敏与 `status` 枚举转 code | §13 |
+| 事务回滚验证 | 集成测试 `SellerRegisterRollbackIntegrationTest` 验证卖家失败时账号无残留；`SellerCmdFacadeImplTest` 的“卖家失败后账号仍在”是 Mockito 无事务代理的预期，两者不矛盾 | §8.3、§10 |
+
+### 15.5 卖家测试补充
+
+| 层级 | 测试类 | 覆盖点 |
+|---|---|---|
+| Converter | `SellerPOConverterTest` | PO ↔ Domain 双向、null 分支 |
+| DomainService | `SellerDomainServiceTest` | 默认启用并复用 `AccountInfo`、只改非空字段、禁用抛 `SELLER_DISABLED` |
+| Repository | `SellerRepositoryImplTest` | 只写变化字段、无变化不更新、不存在抛 `SELLER_NOT_FOUND`、带 id 新增被拒 |
+| Facade 编排 | `SellerCmdFacadeImplTest`（6 例）、`SellerDomainFacadeImplTest`（2 例） | 注册顺序、账号已存在、卖家失败传递、局部更新、状态校验、分页批量回填 |
+| 集成 | `SellerRegisterRollbackIntegrationTest` | 卖家写入失败时账号表无残留 |
+
+通用四层策略、断言红线与运行命令见 §10；当前全量 `mvn -f user-service/pom.xml test` 为 BUILD SUCCESS。
+
+### 15.6 环境启动与验收记录
+
+配置口径见 §11：`local`（默认）= H2 内存 + Nacos 关闭；`dev` = 内网 MySQL + Nacos；`test-lz` = 由 Nacos 下发配置。本机推荐 `local` 零依赖启动。
+
+| 检查项 | 结果 |
+|---|---|
+| JDK / Maven | Java 21.0.13、Maven 3.8.7 |
+| 构建 | `mvn ... -DskipTests clean package` 成功，产出 60 MB jar |
+| 启动 | `local` profile，H2 内存库，8081 端口，5.4 秒 |
+| `/actuator/health`、`/v3/api-docs` | 200、200 |
+| Swagger UI `/swagger-ui.html` | 302 → `/swagger-ui/index.html` |
+| 注册买家 / 登录 / 带 Token 查详情 | 200 / 200 / 200 |
+| 无 Token 查详情 / 重复注册 | 401 / 409 |
+| 注册卖家（同事务建 account + seller） | 200 |
+| 全量测试 | BUILD SUCCESS（18.9 秒） |
+
+```bash
+# 构建并启动（local，H2 内存库）
+mvn -f user-service/pom.xml -DskipTests clean package
+java -jar user-service/user-service-server/target/user-service-server-1.0.0-SNAPSHOT.jar
+
+# 卖家注册（免鉴权）
+curl -i -X POST http://localhost:8081/api/sellers/register \
+  -H 'Content-Type: application/json' \
+  -d '{"account":"seller01","password":"123456","name":"李四","phone":"13800000002","shopName":"兰州优选旗舰店"}'
+
+# 登录拿 token 后查询详情（手机号脱敏）
+curl -s http://localhost:8081/api/sellers/1 -H "Authorization: Bearer <data.token>"
+```
+
+排障要点：
+
+1. Nacos 未启动时不要用 `dev` / `test-lz`，走默认 `local`。
+2. `nacos/user-service.yml` 的 MySQL 是 `mysql-0.mysql.lanzhou-test-mid...` 内网域名，本机不可解析，一律用 H2。
+3. 本机 MySQL `root@localhost` 为 `auth_socket` 认证，需 `sudo mysql`；建议用 `course/db/docker-compose.yml` 起独立实例。
+4. 8081 被占用时先 `ss -ltnp | grep 8081`。
+5. 排障三步：定位最底层 `Caused by:` → 核对 profile / 端口 / JDK → 提问附命令与报错原文。
+
+### 15.7 风险与待确认
+
+| # | 位置 | 现象 | 建议 |
+|---|---|---|---|
+| 1 | `SellerCmdFacadeImpl.register` | 只预检 account，未预检 phone，重复手机号依赖唯一索引返回 409 | 可接受；如要精确提示可补 `getByPhone` 预检 |
+| 2 | `SellerRepositoryImpl.update` / `updateStatus` | 用 `updateById` 传部分字段，依赖 MyBatis-Plus 默认 null 不更新策略 | - |
+| 3 | `update` / `updateStatus` | 未按 `version` 做条件更新 | 并发丢失风险 |
+| 4 | `SellerDomainService.assertEnabled` | 当前无生产调用点 | 按需在 `update` / `updateStatus` 前补断言 |
