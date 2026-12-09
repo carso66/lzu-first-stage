@@ -108,171 +108,479 @@
 
 ## 6. 时序
 
+标注「W1 目标」的 9 个接口当前会在命令或查询门面抛出 `TODO_NOT_IMPLEMENTED`（业务码 5001，HTTP 400）。目标时序以第 7 节接口和第 14 节作业范围为准。
+
+### 鉴权与响应约定
+
+登录、短信验证码、买家注册和卖家注册直接进入 Controller。其他接口共用下图的鉴权流程，后续各图从鉴权成功后开始。Controller 校验请求 VO，校验失败返回 HTTP 400 `PARAM_ERROR`，通过后将 VO 转为门面请求。Controller 将门面结果转换为响应 VO，成功响应统一包装为 `ApiResponse`。业务异常由 `GlobalExceptionHandler` 转成 HTTP 响应，各图简写了异常传播和响应包装。
+
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    participant MVC as Spring MVC
+    Client->>MVC: 请求受保护的接口
+    MVC->>TokenInterceptor: preHandle
+    opt 有 Bearer Token
+        TokenInterceptor->>TokenAbility: parse(token)
+        TokenAbility-->>TokenInterceptor: 返回 UserContext 或抛出解析异常
+    end
+    alt Token 缺失、无效或过期
+        TokenInterceptor-->>MVC: 写入 HTTP 401 UNAUTHORIZED，返回 false
+        MVC-->>Client: HTTP 401 UNAUTHORIZED
+    else Token 校验成功
+        TokenInterceptor->>UserContextHolder: set(context)
+        TokenInterceptor-->>MVC: 返回 true
+        MVC->>Controller: 执行接口
+        Controller-->>MVC: 返回结果或抛出异常
+        MVC-->>Client: 接口响应
+        MVC->>TokenInterceptor: afterCompletion
+        TokenInterceptor->>UserContextHolder: clear()
+    end
+```
+
 ### 6.1 登录
 
-    Client → AccountFacade.login
-      → AccountCmdFacade.login
-        → AccountDomainFacade.getByAccount
-          → AccountRepository.findByAccount
-        → Account.verifyPassword(BCrypt)
-        → TokenAbility.issue(UserContext)
-      ← LoginResponse(token, accountId, role, name)
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: POST /api/accounts/login
+    AccountController->>AccountFacade: login(request)
+    AccountFacade->>AccountCmdFacade: login(request)
+    AccountCmdFacade->>AccountDomainService: normalizeAccount(account)
+    AccountCmdFacade->>AccountDomainFacade: getByAccount(account)
+    AccountDomainFacade->>AccountRepository: findByAccount(account)
+    AccountCmdFacade->>AccountDomainService: checkLogin(account, password, passwordAbility)
+    alt 账号不存在
+        AccountController-->>Client: HTTP 401 LOGIN_FAILED
+    else 账号已禁用
+        AccountController-->>Client: HTTP 403 ACCOUNT_DISABLED
+    else 账号已启用
+        AccountDomainService->>PasswordAbility: matches(rawPassword, hash)，通过 Password 值对象调用
+        alt 密码错误
+            AccountController-->>Client: HTTP 401 LOGIN_FAILED
+        else 密码正确
+            AccountCmdFacade->>TokenAbility: issue(UserContext)
+            AccountCmdFacade-->>AccountFacade: LoginResponse
+            AccountFacade-->>AccountController: ApiResponse
+            AccountController-->>Client: token、accountId、userId、role、name
+        end
+    end
+```
 
 ### 6.2 注册买家
 
-    Client → BuyerFacade.register
-      → BuyerCmdFacade.register（@Transactional）
-        → AccountRepository.existsByAccount
-        → AccountRepository.save（BCrypt）
-        → BuyerRepository.save（accountId）
-      ← BuyerResponse
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>BuyerController: POST /api/buyers/register
+    BuyerController->>BuyerFacade: register(request)
+    BuyerFacade->>BuyerCmdFacade: register(request)
+    rect rgb(228, 237, 251)
+        Note right of BuyerCmdFacade: register 的 @Transactional 本地事务开始
+        BuyerCmdFacade->>AccountDomainFacade: getByAccount(account)
+        AccountDomainFacade->>AccountRepository: findByAccount(account)
+        alt 账号已存在
+            BuyerCmdFacade->>BuyerCmdFacade: 抛出 ACCOUNT_EXISTS，回滚
+        else 账号可用
+            BuyerCmdFacade->>PasswordAbility: encode(password)
+            BuyerCmdFacade->>AccountDomainFacade: create(account)，角色为 BUYER
+            AccountDomainFacade->>AccountRepository: save(account)
+            opt 账号写入成功
+                AccountRepository-->>AccountDomainFacade: savedAccount，已回填 ID
+                AccountDomainFacade-->>BuyerCmdFacade: savedAccount
+                BuyerCmdFacade->>BuyerDomainService: create(savedAccount, name, phone)
+                BuyerCmdFacade->>BuyerDomainFacade: create(buyer)
+                BuyerDomainFacade->>BuyerRepository: save(buyer)
+            end
+            alt 两次写入均成功
+                BuyerCmdFacade->>BuyerConverter: toResponse，手机号脱敏
+                Note right of BuyerCmdFacade: 提交事务
+            else 任一写入抛出运行时异常
+                Note right of BuyerCmdFacade: 回滚事务，撤销本次注册的写入
+            end
+        end
+    end
+    alt 事务提交成功
+        BuyerController-->>Client: ApiResponse 包装的 BuyerResponseVO
+    else 账号已存在
+        BuyerController-->>Client: HTTP 409 ACCOUNT_EXISTS
+    else 写入触发账号或手机号唯一约束
+        BuyerController-->>Client: HTTP 409 DUPLICATE_ACCOUNT_OR_PHONE
+    else 其他失败
+        BuyerController-->>Client: 由 GlobalExceptionHandler 返回对应错误
+    end
+```
 
-### 6.3 账号/买家详情
+### 6.3 账号／买家详情
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → AccountQueryFacade.detail(accountId) → AccountRepository.findById
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: GET /api/accounts/{accountId}
+    AccountController->>AccountFacade: detail(accountId)
+    AccountFacade->>AccountQueryFacade: detail(accountId)
+    AccountQueryFacade->>AccountDomainFacade: getById(accountId)
+    AccountDomainFacade->>AccountRepository: findById(accountId)
+    alt 账号不存在
+        AccountController-->>Client: HTTP 400 ACCOUNT_NOT_FOUND
+    else 账号存在
+        AccountQueryFacade->>AccountConverter: toResponse，手机号脱敏
+        AccountController-->>Client: ApiResponse 包装的 AccountResponseVO
+    end
+```
+
+PRD 的不存在场景要求 HTTP 404，当前 `GlobalExceptionHandler` 将 `ACCOUNT_NOT_FOUND` 映射为 HTTP 400。见 [PRD 业务验收标准](PRD.md#六业务验收标准)。
+
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>BuyerController: GET /api/buyers/{buyerId}
+    BuyerController->>BuyerFacade: detail(buyerId)
+    BuyerFacade->>BuyerQueryFacade: detail(buyerId)
+    BuyerQueryFacade->>BuyerDomainFacade: getById(buyerId)
+    BuyerDomainFacade->>BuyerRepository: findById(buyerId)
+    alt 买家不存在
+        BuyerController-->>Client: HTTP 404 BUYER_NOT_FOUND
+    else 买家存在
+        opt 有关联账号 ID
+            BuyerDomainFacade->>AccountRepository: findById(accountId)
+            Note right of BuyerDomainFacade: 查到账号时回填 AccountInfo
+        end
+        BuyerQueryFacade->>BuyerConverter: toResponse，手机号脱敏
+        BuyerController-->>Client: ApiResponse 包装的 BuyerResponseVO
+    end
+```
 
 ### 6.4 创建账号
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → AccountController.create → AccountFacade.create
-        → AccountCmdFacade.create
-          → AccountDomainFacade.getByAccount（判重，已存在抛 ACCOUNT_EXISTS）
-          → PasswordAbility.encode(BCrypt)
-          → AccountDomainFacade.create → AccountRepository.save
-        ← AccountResponse（手机号脱敏）
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: POST /api/accounts/create
+    AccountController->>AccountFacade: create(request)
+    AccountFacade->>AccountCmdFacade: create(request)
+    AccountCmdFacade->>AccountDomainFacade: getByAccount(account)
+    AccountDomainFacade->>AccountRepository: findByAccount(account)
+    alt 账号已存在
+        AccountController-->>Client: HTTP 409 ACCOUNT_EXISTS
+    else 账号可用
+        AccountCmdFacade->>PasswordAbility: encode(password)
+        AccountCmdFacade->>UserTypeEnum: from(role)
+        alt 角色非法
+            AccountController-->>Client: HTTP 400 ROLE_INVALID
+        else 角色合法
+            AccountCmdFacade->>AccountDomainFacade: create(account)
+            AccountDomainFacade->>AccountRepository: save(account)
+            alt 触发账号或手机号唯一约束
+                AccountController-->>Client: HTTP 409 DUPLICATE_ACCOUNT_OR_PHONE
+            else 保存成功
+                AccountCmdFacade->>AccountConverter: toResponse，手机号脱敏
+                AccountController-->>Client: ApiResponse 包装的 AccountResponseVO
+            end
+        end
+    end
+```
 
 ### 6.5 发送短信验证码
 
-    Client → AccountController.sendSmsCode → AccountFacade.sendSmsCode
-      → AccountCmdFacade.sendSmsCode
-        → SmsAbility.sendCode → SmsProxy（infrastructure-port 外部 HTTP 调用/降级）
-      ← SmsCodeResponse
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    participant AccountController
+    participant AccountFacade
+    participant AccountCmdFacade
+    participant SmsAbilityImpl
+    participant SmsProxy
+    participant SmsService as 外部短信示例服务
+    Client->>AccountController: POST /api/accounts/sms-code
+    AccountController->>AccountFacade: sendSmsCode(request)
+    AccountFacade->>AccountCmdFacade: sendSmsCode(request)
+    AccountCmdFacade->>SmsAbilityImpl: sendCode(phone)
+    SmsAbilityImpl->>SmsProxy: send(request)
+    SmsProxy->>SmsService: HTTP POST
+    alt 外部调用成功
+        SmsService-->>SmsProxy: 响应
+    else 外部调用抛出异常
+        SmsProxy->>SmsProxy: 构造 mock 验证码响应
+    end
+    SmsProxy-->>SmsAbilityImpl: 短信响应
+    SmsAbilityImpl-->>AccountCmdFacade: code
+    AccountController-->>Client: ApiResponse 包装的 SmsCodeResponseVO
+```
 
-### 6.6 账号分页
+### 6.6 账号分页（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → AccountController.page → AccountFacade.page
-        → AccountQueryFacade.page
-          → AccountDomainFacade.page → AccountRepository.page
-          → AccountConverter.toResponse（手机号脱敏）
-        ← PageResult<AccountResponse>
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: GET /api/accounts/page
+    AccountController->>AccountFacade: page(page, size, keyword, status)
+    AccountFacade->>AccountQueryFacade: page(...)
+    AccountQueryFacade->>AccountDomainFacade: page(...)
+    AccountDomainFacade->>AccountRepository: page(...)
+    AccountRepository-->>AccountDomainFacade: 分页结果
+    AccountQueryFacade->>AccountConverter: 逐条 toResponse，手机号脱敏
+    AccountController-->>Client: ApiResponse 分页响应，列表元素为 AccountResponseVO
+```
 
-### 6.7 启停账号
+### 6.7 启停账号（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → AccountController.updateStatus → AccountFacade.updateStatus
-        → AccountCmdFacade.updateStatus
-          → UserStatusEnum.from（非法抛 STATUS_INVALID）
-          → 校验是否操作本人账号（非本人抛 ONLY_OPERATE_SELF_ACCOUNT）
-          → AccountDomainFacade.updateStatus → AccountRepository.updateStatus
-        ← Void
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: PUT /api/accounts/{accountId}/status
+    AccountController->>AccountFacade: updateStatus(accountId, request)
+    AccountFacade->>UserContextHolder: get()
+    alt 非本人账号
+        AccountController-->>Client: HTTP 400 ONLY_OPERATE_SELF_ACCOUNT
+    else 本人账号
+        AccountFacade->>AccountCmdFacade: updateStatus(accountId, status)
+        AccountCmdFacade->>UserStatusEnum: from(status)
+        alt 状态非法
+            AccountController-->>Client: HTTP 400 STATUS_INVALID
+        else 状态合法
+            AccountCmdFacade->>AccountDomainFacade: updateStatus(accountId, status)
+            AccountDomainFacade->>AccountDomainFacade: getById(accountId)
+            AccountDomainFacade->>AccountRepository: findById(accountId)
+            alt 账号不存在
+                AccountController-->>Client: HTTP 400 ACCOUNT_NOT_FOUND
+            else 账号存在
+                AccountDomainFacade->>AccountRepository: updateStatus(accountId, status)
+                AccountController-->>Client: ApiResponse
+            end
+        end
+    end
+```
 
-### 6.8 修改密码
+### 6.8 修改密码（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → AccountController.changePassword → AccountFacade.changePassword
-        → AccountCmdFacade.changePassword
-          → 校验是否修改本人密码（非本人抛 ONLY_MODIFY_SELF_PASSWORD）
-          → AccountDomainFacade.getById（不存在抛 ACCOUNT_NOT_FOUND）
-          → PasswordAbility.matches(oldPassword, hash)（错误抛 PASSWORD_ERROR）
-          → PasswordAbility.encode(newPassword)
-          → AccountDomainFacade.changePassword → AccountRepository.update（Consumer 局部更新密码）
-        ← Void
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>AccountController: PUT /api/accounts/{accountId}/password
+    AccountController->>AccountFacade: changePassword(accountId, request)
+    AccountFacade->>UserContextHolder: get()
+    alt 非本人账号
+        AccountController-->>Client: HTTP 400 ONLY_MODIFY_SELF_PASSWORD
+    else 本人账号
+        AccountFacade->>AccountCmdFacade: changePassword(accountId, request)
+        AccountCmdFacade->>PasswordAbilityProvider: getDefault()
+        AccountCmdFacade->>AccountDomainFacade: changePassword(accountId, oldPassword, newPassword, passwordAbility)
+        AccountDomainFacade->>AccountDomainFacade: getById(accountId)
+        AccountDomainFacade->>AccountRepository: findById(accountId)
+        alt 账号不存在
+            AccountController-->>Client: HTTP 400 ACCOUNT_NOT_FOUND
+        else 账号存在
+            AccountDomainFacade->>AccountDomainService: verifyPassword(account, oldPassword, passwordAbility)
+            alt 原密码错误
+                AccountController-->>Client: HTTP 400 PASSWORD_ERROR
+            else 原密码正确
+                AccountDomainFacade->>AccountDomainService: changePassword(account, newPassword, passwordAbility)
+                AccountDomainService->>PasswordAbility: encode(newPassword)
+                AccountDomainFacade->>AccountRepository: updatePassword(accountId, passwordHash)
+                AccountController-->>Client: ApiResponse
+            end
+        end
+    end
+```
 
-### 6.9 买家分页
+### 6.9 买家分页（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → BuyerController.page → BuyerFacade.page
-        → BuyerQueryFacade.page
-          → BuyerDomainFacade.page
-            → BuyerRepository.page
-            → AccountRepository.findByIds → enrichList 批量回填 AccountInfo
-          → BuyerConverter.toResponse（手机号脱敏）
-        ← PageResult<BuyerResponse>
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>BuyerController: GET /api/buyers/page
+    BuyerController->>BuyerFacade: page(page, size, keyword, status)
+    BuyerFacade->>BuyerQueryFacade: page(...)
+    BuyerQueryFacade->>BuyerDomainFacade: page(...)
+    BuyerDomainFacade->>BuyerRepository: page(...)
+    BuyerRepository-->>BuyerDomainFacade: 分页结果
+    opt 本页包含关联账号 ID
+        BuyerDomainFacade->>AccountRepository: findByIds(accountIds)
+        Note right of BuyerDomainFacade: 批量回填 AccountInfo
+    end
+    BuyerQueryFacade->>BuyerConverter: 逐条 toResponse，手机号脱敏
+    BuyerController-->>Client: ApiResponse 分页响应，列表元素为 BuyerResponseVO
+```
 
 ### 6.10 修改买家
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → BuyerController.update → BuyerFacade.update
-        → BuyerCmdFacade.update
-          → BuyerDomainFacade.update(buyerId, consumer)
-            → BuyerRepository.update（BuyerDomainService.updateProfile 局部更新变更字段）
-          → BuyerDomainFacade.getById
-        ← BuyerResponse（手机号脱敏）
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>BuyerController: PUT /api/buyers/{buyerId}
+    BuyerController->>BuyerFacade: update(buyerId, request)
+    BuyerFacade->>BuyerCmdFacade: update(buyerId, request)
+    BuyerCmdFacade->>BuyerDomainFacade: update(buyerId, consumer)
+    BuyerDomainFacade->>BuyerRepository: update(buyerId, consumer)
+    BuyerRepository->>BuyerRepository: findById(buyerId)
+    alt 买家不存在
+        BuyerController-->>Client: HTTP 404 BUYER_NOT_FOUND
+    else 买家存在
+        BuyerRepository->>BuyerDomainService: Consumer 回调 updateProfile
+        alt 合作状态非法
+            BuyerController-->>Client: HTTP 400 COOPERATION_STATUS_INVALID
+        else 校验通过
+            BuyerRepository->>BuyerRepository: 仅持久化有变化的字段
+            BuyerCmdFacade->>BuyerDomainFacade: getById(buyerId)，复用 6.3 的查询与回填
+            BuyerCmdFacade->>BuyerConverter: toResponse，手机号脱敏
+            BuyerController-->>Client: ApiResponse 包装的 BuyerResponseVO
+        end
+    end
+```
 
 ### 6.11 启停买家
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → BuyerController.updateStatus → BuyerFacade.updateStatus
-        → BuyerCmdFacade.updateStatus
-          → UserStatusEnum.from（非法抛 STATUS_INVALID）
-          → BuyerDomainFacade.updateStatus → BuyerDomainFacade.getById → BuyerRepository.updateStatus
-        ← Void
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>BuyerController: PUT /api/buyers/{buyerId}/status
+    BuyerController->>BuyerFacade: updateStatus(buyerId, request)
+    BuyerFacade->>BuyerCmdFacade: updateStatus(buyerId, status)
+    BuyerCmdFacade->>UserStatusEnum: from(status)
+    alt 状态非法
+        BuyerController-->>Client: HTTP 400 STATUS_INVALID
+    else 状态合法
+        BuyerCmdFacade->>BuyerDomainFacade: updateStatus(buyerId, status)
+        BuyerDomainFacade->>BuyerDomainFacade: getById(buyerId)，复用详情的查询与回填
+        alt 买家不存在
+            BuyerController-->>Client: HTTP 404 BUYER_NOT_FOUND
+        else 买家存在
+            BuyerDomainFacade->>BuyerRepository: updateStatus(buyerId, status)
+            BuyerController-->>Client: ApiResponse
+        end
+    end
+```
 
-### 6.12 注册卖家
+### 6.12 注册卖家（W1 目标）
 
-    Client → SellerController.register → SellerFacade.register
-      → SellerCmdFacade.register（@Transactional）
-        → AccountDomainFacade.getByAccount（判重，已存在抛 ACCOUNT_EXISTS）
-        → PasswordAbility.encode(BCrypt)
-        → AccountDomainFacade.create（role=SELLER）→ AccountRepository.save
-        → SellerDomainService.create(savedAccount, name, phone, shopName)
-        → SellerDomainFacade.create → SellerRepository.save
-      ← SellerResponse（手机号脱敏）
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>SellerController: POST /api/sellers/register
+    SellerController->>SellerFacade: register(request)
+    SellerFacade->>SellerCmdFacade: register(request)
+    rect rgb(228, 237, 251)
+        Note right of SellerCmdFacade: register 的 @Transactional 本地事务开始
+        SellerCmdFacade->>AccountDomainFacade: getByAccount(account)
+        AccountDomainFacade->>AccountRepository: findByAccount(account)
+        alt 账号已存在
+            SellerCmdFacade->>SellerCmdFacade: 抛出 ACCOUNT_EXISTS，回滚
+        else 账号可用
+            SellerCmdFacade->>PasswordAbility: encode(password)
+            SellerCmdFacade->>AccountDomainFacade: create(account)，角色为 SELLER
+            AccountDomainFacade->>AccountRepository: save(account)
+            opt 账号写入成功
+                AccountRepository-->>AccountDomainFacade: savedAccount，已回填 ID
+                AccountDomainFacade-->>SellerCmdFacade: savedAccount
+                SellerCmdFacade->>SellerDomainService: create(savedAccount, name, phone, shopName)
+                SellerCmdFacade->>SellerDomainFacade: create(seller)
+                SellerDomainFacade->>SellerRepository: save(seller)
+            end
+            alt 两次写入均成功
+                SellerCmdFacade->>SellerConverter: toResponse，手机号脱敏
+                Note right of SellerCmdFacade: 提交事务
+            else 任一写入抛出运行时异常
+                Note right of SellerCmdFacade: 回滚事务，撤销本次注册的写入
+            end
+        end
+    end
+    alt 事务提交成功
+        SellerController-->>Client: ApiResponse 包装的 SellerResponseVO
+    else 账号已存在
+        SellerController-->>Client: HTTP 409 ACCOUNT_EXISTS
+    else 写入触发账号或手机号唯一约束
+        SellerController-->>Client: HTTP 409 DUPLICATE_ACCOUNT_OR_PHONE
+    else 其他失败
+        SellerController-->>Client: 由 GlobalExceptionHandler 返回对应错误
+    end
+```
 
-### 6.13 卖家详情
+### 6.13 卖家详情（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → SellerController.detail → SellerFacade.detail
-        → SellerQueryFacade.detail
-          → SellerDomainFacade.getById
-            → SellerRepository.findById（不存在抛 SELLER_NOT_FOUND）
-            → AccountRepository.findById → enrich 回填 AccountInfo
-          → SellerConverter.toResponse（手机号脱敏）
-        ← SellerResponse
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>SellerController: GET /api/sellers/{sellerId}
+    SellerController->>SellerFacade: detail(sellerId)
+    SellerFacade->>SellerQueryFacade: detail(sellerId)
+    SellerQueryFacade->>SellerDomainFacade: getById(sellerId)
+    SellerDomainFacade->>SellerRepository: findById(sellerId)
+    alt 卖家不存在
+        SellerController-->>Client: HTTP 404 SELLER_NOT_FOUND
+    else 卖家存在
+        opt 有关联账号 ID
+            SellerDomainFacade->>AccountRepository: findById(accountId)
+            Note right of SellerDomainFacade: 查到账号时回填 AccountInfo
+        end
+        SellerQueryFacade->>SellerConverter: toResponse，手机号脱敏
+        SellerController-->>Client: ApiResponse 包装的 SellerResponseVO
+    end
+```
 
-### 6.14 卖家分页
+### 6.14 卖家分页（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → SellerController.page → SellerFacade.page
-        → SellerQueryFacade.page
-          → SellerDomainFacade.page
-            → SellerRepository.page
-            → AccountRepository.findByIds → enrichList 批量回填 AccountInfo
-          → SellerConverter.toResponse（手机号脱敏）
-        ← PageResult<SellerResponse>
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>SellerController: GET /api/sellers/page
+    SellerController->>SellerFacade: page(page, size, keyword, status)
+    SellerFacade->>SellerQueryFacade: page(...)
+    SellerQueryFacade->>SellerDomainFacade: page(...)
+    SellerDomainFacade->>SellerRepository: page(...)
+    SellerRepository-->>SellerDomainFacade: 分页结果
+    opt 本页包含关联账号 ID
+        SellerDomainFacade->>AccountRepository: findByIds(accountIds)
+        Note right of SellerDomainFacade: 批量回填 AccountInfo
+    end
+    SellerQueryFacade->>SellerConverter: 逐条 toResponse，手机号脱敏
+    SellerController-->>Client: ApiResponse 分页响应，列表元素为 SellerResponseVO
+```
 
-### 6.15 修改卖家
+### 6.15 修改卖家（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → SellerController.update → SellerFacade.update
-        → SellerCmdFacade.update
-          → SellerDomainFacade.update(sellerId, consumer)
-            → SellerRepository.update（SellerDomainService.updateProfile 局部更新变更字段）
-          → SellerDomainFacade.getById
-        ← SellerResponse（手机号脱敏）
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>SellerController: PUT /api/sellers/{sellerId}
+    SellerController->>SellerFacade: update(sellerId, request)
+    SellerFacade->>SellerCmdFacade: update(sellerId, request)
+    SellerCmdFacade->>SellerDomainFacade: update(sellerId, consumer)
+    SellerDomainFacade->>SellerRepository: update(sellerId, consumer)
+    SellerRepository->>SellerRepository: findById(sellerId)
+    alt 卖家不存在
+        SellerController-->>Client: HTTP 404 SELLER_NOT_FOUND
+    else 卖家存在
+        SellerRepository->>SellerDomainService: Consumer 回调 updateProfile
+        SellerRepository->>SellerRepository: 仅持久化有变化的字段
+        SellerCmdFacade->>SellerDomainFacade: getById(sellerId)，复用 6.13 的查询与回填
+        SellerCmdFacade->>SellerConverter: toResponse，手机号脱敏
+        SellerController-->>Client: ApiResponse 包装的 SellerResponseVO
+    end
+```
 
-### 6.16 启停卖家
+### 6.16 启停卖家（W1 目标）
 
-    Client（Bearer token）→ TokenInterceptor
-      → TokenAbility.parse → UserContextHolder
-      → SellerController.updateStatus → SellerFacade.updateStatus
-        → SellerCmdFacade.updateStatus
-          → UserStatusEnum.from（非法抛 STATUS_INVALID）
-          → SellerDomainFacade.updateStatus → SellerDomainFacade.getById → SellerRepository.updateStatus
-        ← Void
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    Client->>SellerController: PUT /api/sellers/{sellerId}/status
+    SellerController->>SellerFacade: updateStatus(sellerId, request)
+    SellerFacade->>SellerCmdFacade: updateStatus(sellerId, status)
+    SellerCmdFacade->>UserStatusEnum: from(status)
+    alt 状态非法
+        SellerController-->>Client: HTTP 400 STATUS_INVALID
+    else 状态合法
+        SellerCmdFacade->>SellerDomainFacade: updateStatus(sellerId, status)
+        SellerDomainFacade->>SellerDomainFacade: getById(sellerId)，复用详情的查询与回填
+        alt 卖家不存在
+            SellerController-->>Client: HTTP 404 SELLER_NOT_FOUND
+        else 卖家存在
+            SellerDomainFacade->>SellerRepository: updateStatus(sellerId, status)
+            SellerController-->>Client: ApiResponse
+        end
+    end
+```
 
 ## 7. 接口设计
 
