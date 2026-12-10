@@ -2,7 +2,10 @@ package com.xingyun.training.user.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xingyun.training.user.application.facade.cmd.impl.AccountCmdFacadeImpl;
 import com.xingyun.training.user.common.util.MaskUtil;
+import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
+import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -37,6 +40,9 @@ class BuyerRegisterIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private AccountCmdFacadeImpl accountCmdFacade;
 
     @Test
     void registerLoginAndQueryDetail() throws Exception {
@@ -107,6 +113,57 @@ class BuyerRegisterIntegrationTest {
         assertEquals(expectedMaskedPhone, accountDetailBody.path("data").path("phone").asText());
         assertEquals("BUYER", accountDetailBody.path("data").path("role").asText());
     }
+
+    @Test
+    void shouldAllowLoginAfterAccountIsReenabled() throws Exception {
+        // Arrange: 注册一个本次测试专用的账号，取得实际生成的 accountId。
+        long suffix = Math.floorMod(System.nanoTime(), 100_000_000L);
+        String account = "reenable" + suffix;
+        String phone = "139" + String.format("%08d", suffix);
+        String password = "123456";
+
+        Map<String, String> register = Map.of(
+                "account", account,
+                "password", password,
+                "name", "启用验证买家",
+                "phone", phone
+        );
+
+        ResponseEntity<String> registered = restTemplate.postForEntity(
+                url("/api/buyers/register"), register, String.class);
+        assertEquals(200, registered.getStatusCode().value(), registered.getBody());
+
+        JsonNode registerBody = objectMapper.readTree(registered.getBody());
+        assertEquals(0, registerBody.path("code").asInt(-1));
+        long accountId = registerBody.path("data").path("accountId").asLong();
+        assertTrue(accountId > 0);
+
+        // 两次登录复用同一份请求，只让账号状态发生变化
+        Map<String, String> login = Map.of("account", account, "password", password);
+
+        // 先禁用，再证明这个账号确实不能登录
+        accountCmdFacade.updateStatus(accountId, UserStatusEnum.DISABLED.getCode());
+
+        ResponseEntity<String> disabledLogin = restTemplate.postForEntity(
+                url("/api/accounts/login"), login, String.class);
+        assertEquals(403, disabledLogin.getStatusCode().value(), disabledLogin.getBody());
+        JsonNode disabledBody = objectMapper.readTree(disabledLogin.getBody());
+        assertEquals(1003, disabledBody.path("code").asInt(-1));
+
+        // 重新启用同一个账号，这是本次测试真正要验证的动作。
+        accountCmdFacade.updateStatus(accountId, UserStatusEnum.ENABLED.getCode());
+
+        // Assert: 使用完全相同的账号密码，应该能重新登录
+        ResponseEntity<String> enabledLogin = restTemplate.postForEntity(
+                url("/api/accounts/login"), login, String.class);
+        assertEquals(200, enabledLogin.getStatusCode().value(), enabledLogin.getBody());
+
+        JsonNode enabledBody = objectMapper.readTree(enabledLogin.getBody());
+        assertEquals(0, enabledBody.path("code").asInt(-1));
+        assertEquals(accountId, enabledBody.path("data").path("accountId").asLong());
+        assertFalse(enabledBody.path("data").path("token").asText().isBlank());
+    }
+
 
     private String url(String path) {
         return "http://localhost:" + port + path;
