@@ -110,6 +110,8 @@
 
 标注「W1 目标」的 9 个接口当前会在命令或查询门面抛出 `TODO_NOT_IMPLEMENTED`（业务码 5001，HTTP 400）。目标时序以第 7 节接口和第 14 节作业范围为准。
 
+更新时序中的版本校验与冲突分支遵循 §8.6 的并发控制规则。
+
 ### 鉴权与响应约定
 
 登录、短信验证码、买家注册和卖家注册直接进入 Controller。其他接口共用下图的鉴权流程，后续各图从鉴权成功后开始。Controller 校验请求 VO，校验失败返回 HTTP 400 `PARAM_ERROR`，通过后将 VO 转为门面请求。Controller 将门面结果转换为响应 VO，成功响应统一包装为 `ApiResponse`。业务异常由 `GlobalExceptionHandler` 转成 HTTP 响应，各图简写了异常传播和响应包装。
@@ -345,8 +347,15 @@ sequenceDiagram
             alt 账号不存在
                 AccountController-->>Client: HTTP 400 ACCOUNT_NOT_FOUND
             else 账号存在
-                AccountDomainFacade->>AccountRepository: updateStatus(accountId, status)
-                AccountController-->>Client: ApiResponse
+                Note right of AccountDomainFacade: 以查出的 version 作为 expectedVersion
+                AccountDomainFacade->>AccountRepository: updateStatus(accountId, status, expectedVersion)
+                Note right of AccountRepository: 按 ID 和预期版本更新状态，同时递增 version
+                AccountRepository-->>AccountDomainFacade: 影响行数
+                alt 影响 1 行
+                    AccountController-->>Client: ApiResponse
+                else 影响 0 行
+                    AccountController-->>Client: HTTP 409 CONFLICT
+                end
             end
         end
     end
@@ -371,14 +380,21 @@ sequenceDiagram
         alt 账号不存在
             AccountController-->>Client: HTTP 400 ACCOUNT_NOT_FOUND
         else 账号存在
+            Note right of AccountDomainFacade: 以查出的 version 作为 expectedVersion
             AccountDomainFacade->>AccountDomainService: verifyPassword(account, oldPassword, passwordAbility)
             alt 原密码错误
                 AccountController-->>Client: HTTP 400 PASSWORD_ERROR
             else 原密码正确
                 AccountDomainFacade->>AccountDomainService: changePassword(account, newPassword, passwordAbility)
                 AccountDomainService->>PasswordAbility: encode(newPassword)
-                AccountDomainFacade->>AccountRepository: updatePassword(accountId, passwordHash)
-                AccountController-->>Client: ApiResponse
+                AccountDomainFacade->>AccountRepository: updatePassword(accountId, passwordHash, expectedVersion)
+                Note right of AccountRepository: 按 ID 和预期版本更新哈希，同时递增 version
+                AccountRepository-->>AccountDomainFacade: 影响行数
+                alt 影响 1 行
+                    AccountController-->>Client: ApiResponse
+                else 影响 0 行
+                    AccountController-->>Client: HTTP 409 CONFLICT
+                end
             end
         end
     end
@@ -405,6 +421,8 @@ sequenceDiagram
 
 ### 6.10 修改买家
 
+本图展示 §8.6 定义的版本校验流程。当前实现按 ID 更新。
+
 ```mermaid
 sequenceDiagram
     actor Client as 调用方
@@ -417,19 +435,28 @@ sequenceDiagram
     alt 买家不存在
         BuyerController-->>Client: HTTP 404 BUYER_NOT_FOUND
     else 买家存在
+        Note right of BuyerRepository: 以原记录的 version 作为 expectedVersion
         BuyerRepository->>BuyerDomainService: Consumer 回调 updateProfile
         alt 合作状态非法
             BuyerController-->>Client: HTTP 400 COOPERATION_STATUS_INVALID
         else 校验通过
-            BuyerRepository->>BuyerRepository: 仅持久化有变化的字段
-            BuyerCmdFacade->>BuyerDomainFacade: getById(buyerId)，复用 6.3 的查询与回填
-            BuyerCmdFacade->>BuyerConverter: toResponse，手机号脱敏
-            BuyerController-->>Client: ApiResponse 包装的 BuyerResponseVO
+            opt 有字段变化
+                BuyerRepository->>BuyerRepository: 按 ID 和预期版本局部更新，同时递增 version
+            end
+            alt 执行了更新且影响 0 行
+                BuyerController-->>Client: HTTP 409 CONFLICT
+            else 更新成功或无需写入
+                BuyerCmdFacade->>BuyerDomainFacade: getById(buyerId)，复用 6.3 的查询与回填
+                BuyerCmdFacade->>BuyerConverter: toResponse，手机号脱敏
+                BuyerController-->>Client: ApiResponse 包装的 BuyerResponseVO
+            end
         end
     end
 ```
 
 ### 6.11 启停买家
+
+本图展示 §8.6 定义的版本校验流程。当前实现按 ID 更新。
 
 ```mermaid
 sequenceDiagram
@@ -446,8 +473,15 @@ sequenceDiagram
         alt 买家不存在
             BuyerController-->>Client: HTTP 404 BUYER_NOT_FOUND
         else 买家存在
-            BuyerDomainFacade->>BuyerRepository: updateStatus(buyerId, status)
-            BuyerController-->>Client: ApiResponse
+            Note right of BuyerDomainFacade: 以查出的 version 作为 expectedVersion
+            BuyerDomainFacade->>BuyerRepository: updateStatus(buyerId, status, expectedVersion)
+            Note right of BuyerRepository: 按 ID 和预期版本更新状态，同时递增 version
+            BuyerRepository-->>BuyerDomainFacade: 影响行数
+            alt 影响 1 行
+                BuyerController-->>Client: ApiResponse
+            else 影响 0 行
+                BuyerController-->>Client: HTTP 409 CONFLICT
+            end
         end
     end
 ```
@@ -551,11 +585,18 @@ sequenceDiagram
     alt 卖家不存在
         SellerController-->>Client: HTTP 404 SELLER_NOT_FOUND
     else 卖家存在
+        Note right of SellerRepository: 以原记录的 version 作为 expectedVersion
         SellerRepository->>SellerDomainService: Consumer 回调 updateProfile
-        SellerRepository->>SellerRepository: 仅持久化有变化的字段
-        SellerCmdFacade->>SellerDomainFacade: getById(sellerId)，复用 6.13 的查询与回填
-        SellerCmdFacade->>SellerConverter: toResponse，手机号脱敏
-        SellerController-->>Client: ApiResponse 包装的 SellerResponseVO
+        opt 有字段变化
+            SellerRepository->>SellerRepository: 按 ID 和预期版本局部更新，同时递增 version
+        end
+        alt 执行了更新且影响 0 行
+            SellerController-->>Client: HTTP 409 CONFLICT
+        else 更新成功或无需写入
+            SellerCmdFacade->>SellerDomainFacade: getById(sellerId)，复用 6.13 的查询与回填
+            SellerCmdFacade->>SellerConverter: toResponse，手机号脱敏
+            SellerController-->>Client: ApiResponse 包装的 SellerResponseVO
+        end
     end
 ```
 
@@ -576,8 +617,15 @@ sequenceDiagram
         alt 卖家不存在
             SellerController-->>Client: HTTP 404 SELLER_NOT_FOUND
         else 卖家存在
-            SellerDomainFacade->>SellerRepository: updateStatus(sellerId, status)
-            SellerController-->>Client: ApiResponse
+            Note right of SellerDomainFacade: 以查出的 version 作为 expectedVersion
+            SellerDomainFacade->>SellerRepository: updateStatus(sellerId, status, expectedVersion)
+            Note right of SellerRepository: 按 ID 和预期版本更新状态，同时递增 version
+            SellerRepository-->>SellerDomainFacade: 影响行数
+            alt 影响 1 行
+                SellerController-->>Client: ApiResponse
+            else 影响 0 行
+                SellerController-->>Client: HTTP 409 CONFLICT
+            end
         end
     end
 ```
@@ -644,6 +692,18 @@ sequenceDiagram
 - local 默认关闭注册，联调时用 `LOCAL_NACOS_DISCOVERY_ENABLED=true` 接入本机 Nacos。
 - dev 注册到内部 Nacos。启动时先加载 resources 中的教学配置，再读取 Nacos 同名 Data ID 进行覆盖。
 - 无网关；接口直连 8081。
+
+### 8.6 更新操作的并发控制
+
+账号改密、账号启停、买家和卖家资料修改及启停，使用各自表中已有的 `version` 做乐观锁。当前仓储写入尚未校验或递增版本。
+
+1. 在本次请求读取待更新记录时，取其 `version` 作为 `expectedVersion`。改密使用同一次读取的密码哈希验旧密码。资料修改继续用 `Consumer` 计算差异，没有变化时跳过写入。
+2. 仓储在一条 SQL 中完成条件更新。用 `WHERE id = :id AND version = :expectedVersion` 比较数据库当前版本与预期版本，仅更新目标字段及 `updated_at`，并同时执行 `version = version + 1`。同一行的其他写入路径也要遵守版本校验与递增规则，避免绕开保护。
+3. 更新影响 1 行表示成功。已读到记录后，条件更新影响 0 行表示当前记录已无法匹配，返回 HTTP 409 `CONFLICT`。调用方重新读取并确认后再发起请求，改密时重新验证旧密码。首次查询不存在时沿用各接口的不存在分支。
+
+例如，两个改密请求都读到版本 5 并通过旧密码校验，先写入的请求把版本更新到 6，另一个请求按版本 5 更新时影响 0 行。单行的条件判断和写入由同一条 SQL 原子完成。
+
+这里的预期版本来自服务端在本次更新请求里的查询，保护查询到写入之间的并发窗口。若还要防止用户提交过期表单，详情接口需要返回版本，修改请求也需要携带打开表单时读到的版本。
 
 ## 9. 错误码
 
