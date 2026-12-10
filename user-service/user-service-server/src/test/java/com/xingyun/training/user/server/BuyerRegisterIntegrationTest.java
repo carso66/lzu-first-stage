@@ -2,7 +2,6 @@ package com.xingyun.training.user.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xingyun.training.user.application.facade.cmd.impl.AccountCmdFacadeImpl;
 import com.xingyun.training.user.common.util.MaskUtil;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
@@ -42,7 +41,7 @@ class BuyerRegisterIntegrationTest {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private AccountCmdFacadeImpl accountCmdFacade;
+    private AccountCmdFacade accountCmdFacade;
 
     @Test
     void registerLoginAndQueryDetail() throws Exception {
@@ -114,7 +113,7 @@ class BuyerRegisterIntegrationTest {
         assertEquals("BUYER", accountDetailBody.path("data").path("role").asText());
     }
 
-    @Test
+    @Test  // 验证一个被停用的账户，在重新启用后，能够正常登录
     void shouldAllowLoginAfterAccountIsReenabled() throws Exception {
         // Arrange: 注册一个本次测试专用的账号，取得实际生成的 accountId。
         long suffix = Math.floorMod(System.nanoTime(), 100_000_000L);
