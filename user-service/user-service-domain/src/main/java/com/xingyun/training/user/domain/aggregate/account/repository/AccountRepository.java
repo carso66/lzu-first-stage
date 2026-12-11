@@ -48,14 +48,14 @@ public interface AccountRepository {
     void update(Long id, Consumer<Account> consumer);
 
     /**
-     * 只更新账号启用/禁用状态。
+     * 按预期版本更新账号状态，返回影响行数。
      */
-    void updateStatus(Long id, UserStatusEnum status);
+    int updateStatus(Long id, UserStatusEnum status, Integer expectedVersion);
 
     /**
-     * 只更新密码 hash，避免整对象覆盖。
+     * 按预期版本更新密码哈希，返回影响行数。
      */
-    void updatePassword(Long id, String passwordHash);
+    int updatePassword(Long id, String passwordHash, Integer expectedVersion);
 
     /**
      * 判断指定登录账号是否已存在。

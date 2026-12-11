@@ -26,6 +26,7 @@ import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.service.AccountDomainService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * <p> @description 账号写操作门面：通过 AbilityProvider 选择密码/Token 实现。
@@ -95,16 +96,21 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
 
     /** 修改密码。 */
     @Override
+    @Transactional
     public void changePassword(Long accountId, ChangePasswordRequest request) {
-        // TODO 第一周作业：参考 AccountDomainFacade.changePassword
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        accountDomainFacade.changePassword(accountId, request.getOldPassword(), request.getNewPassword(),
+                passwordAbilityProvider.getDefault());
     }
 
     /** 修改状态。 */
     @Override
+    @Transactional
     public void updateStatus(Long accountId, Integer status) {
-        // TODO 第一周作业：UserStatusEnum.from + AccountDomainFacade.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        UserStatusEnum userStatus = UserStatusEnum.from(status);
+        if (userStatus == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
+        accountDomainFacade.updateStatus(accountId, userStatus);
     }
 
     /**
