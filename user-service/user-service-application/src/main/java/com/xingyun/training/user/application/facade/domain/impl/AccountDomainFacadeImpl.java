@@ -39,6 +39,12 @@ public class AccountDomainFacadeImpl implements AccountDomainFacade {
                 .orElseThrow(() -> new BizException(UserServiceErrorCode.ACCOUNT_NOT_FOUND));
     }
 
+    /** 按手机号查询账号聚合（不存在返回 null）。 */
+    @Override
+    public Account getByPhone(String phone) {
+        return accountRepository.findByPhone(phone).orElse(null);
+    }
+
     /** 创建。 */
     @Override
     public Account create(Account account) {

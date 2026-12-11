@@ -72,3 +72,51 @@ INSERT INTO seller (id, account_id, name, phone, shop_name, status, created_at, 
 INSERT INTO sku_stock (sku_id, stock, updated_at) VALUES
 (1, 1, 1710000000000),
 (2, 10, 1710000000000);
+
+SELECT * FROM account
+WHERE account = 'buyer01';
+
+SELECT * FROM buyer
+WHERE account_id = 2;
+
+SELECT id, account_id, name, status, created_at
+FROM buyer
+WHERE status = 1
+ORDER BY id DESC
+LIMIT 0, 10;
+
+SELECT status, COUNT(*) AS count
+FROM buyer
+GROUP BY status;
+
+SELECT a.id, a.account, a.name, a.role
+FROM account a
+LEFT JOIN buyer b ON b.account_id = a.id
+WHERE b.id IS NULL;
+
+EXPLAIN SELECT *
+FROM buyer
+WHERE name LIKE '%张%';
+
+-- status 等值 + created_at 排序
+EXPLAIN SELECT id FROM buyer
+        WHERE status = 1
+        ORDER BY created_at DESC
+        LIMIT 10;
+
+-- status 等值 + created_at 范围
+EXPLAIN SELECT id FROM buyer
+        WHERE status = 1
+          AND created_at >= 1710000000000;
+
+-- 只按 created_at，跳过最左列
+EXPLAIN SELECT id, name FROM buyer
+        WHERE created_at >= 1710000000000;
+
+SELECT COUNT(*) AS before_cnt FROM account;
+START TRANSACTION;
+INSERT INTO account (account, password_hash, name, phone, status, role, created_at, updated_at, version)
+VALUES ('newbie01', 'x', '赵六', '13800000004', 1, 'BUYER', 1710000004000, 1710000004000, 0);
+
+INSERT INTO account (account, password_hash, name, phone, status, role, created_at, updated_at, version)
+VALUES ('buyer01', 'x', '重复账号', '13800000005', 1, 'BUYER', 1710000005000, 1710000005000, 0);

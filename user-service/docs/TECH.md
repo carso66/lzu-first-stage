@@ -161,6 +161,227 @@ flowchart TD
           → SellerRepository.save（accountId）
       ← SellerResponse（手机号已脱敏）
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 卖家调用方
+    participant SC as SellerController
+    participant SF as SellerFacadeImpl
+    participant CF as SellerCmdFacadeImpl
+    participant AD as AccountDomainFacade
+    participant SD as SellerDomainFacade
+    participant DS as SellerDomainService
+    participant AR as AccountRepository
+    participant SR as SellerRepository
+
+    C->>SC: POST /api/sellers/register（免鉴权）
+    SC->>SC: @Valid 校验参数
+    Note over SC,CF: BizException 沿调用链上抛，由 @RestControllerAdvice 统一转 400/401/403/404/409/500
+
+    alt 参数不合法
+        SC-->>C: 400 {"code":400}
+    else 参数合法
+        SC->>SF: register(RegisterSellerRequest)
+        SF->>CF: register(request)
+
+        Note over CF,SR: @Transactional 事务开启（REQUIRED，account 与 seller 同一事务）
+
+        CF->>AD: getByAccount(account)
+        AD->>AR: findByAccount(account)
+        Note over AR: SQL: SELECT * FROM account WHERE account = ?
+        alt 账号已存在
+            CF-->>C: 409 {"code":1001}
+        else 账号可用
+            CF->>AD: getByPhone(phone)
+            AD->>AR: findByPhone(phone)
+            Note over AR: SQL: SELECT * FROM account WHERE phone = ?
+            alt 手机号已存在
+                CF-->>C: 409 {"code":1004}
+            else 双查通过
+                CF->>CF: PasswordAbility.encode(明文) → $2a$10$...
+                Note over CF: 明文密码到此为止，之后全链路只有 hash
+                CF->>AD: create(account, role=SELLER)
+                AD->>AR: save(account)
+                Note over AR: SQL: INSERT INTO account(...)
+                AR-->>CF: savedAccount(accountId 已回填)
+                CF->>DS: create(savedAccount, name, phone, shopName)
+                DS-->>CF: Seller(复用 AccountInfo)
+                CF->>SD: create(seller)
+                SD->>SR: save(seller)
+                Note over SR: SQL: INSERT INTO seller(account_id, ...)
+                SR-->>SD: savedSeller(id 已回填)
+                alt 写入失败
+                    Note over CF,SR: 事务回滚：account 与 seller 均无新增记录
+                    CF-->>C: 500 {"code":500}
+                else 写入成功
+                    Note over CF,SR: 事务提交（两表各 1 行）
+                    CF-->>SF: SellerResponse
+                    SF-->>SC: ApiResponse.success
+                    SC-->>C: 200 {"code":0}
+                end
+            end
+        end
+    end
+```
+卖家详细
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 调用方
+    participant SC as SellerController
+    participant SF as SellerFacadeImpl
+    participant QF as SellerQueryFacadeImpl
+    participant SD as SellerDomainFacade
+    participant SR as SellerRepository
+    participant AR as AccountRepository
+
+    C->>SC: GET /api/sellers/{sellerId}（Bearer Token）
+    Note over SC: TokenInterceptor 解析 Bearer 并写入 UserContextHolder
+
+    alt 无 Token 或 Token 失效
+        SC-->>C: 401 {"code":401}
+    else 已登录
+        SC->>SF: detail(sellerId)
+        SF->>QF: detail(sellerId)
+        QF->>SD: getById(sellerId)
+        SD->>SR: findById(sellerId)
+        Note over SR: SQL: SELECT * FROM seller WHERE id = ?
+        alt 卖家不存在
+            SD-->>C: 404 {"code":3001}
+        else 卖家存在
+            SD->>AR: findById(accountId)
+            Note over AR: SQL: SELECT * FROM account WHERE id = ?
+            Note over SD: enrich：把 AccountInfo 挂回 Seller
+            SD-->>QF: Seller(账号字段已回填)
+            QF->>QF: SellerConverter（手机号脱敏）
+            QF-->>SC: SellerResponse
+            SC-->>C: 200 {"code":0}
+        end
+    end
+```
+卖家分页
+```mermaid
+sequenceDiagram
+autonumber
+actor C as 调用方
+participant SC as SellerController
+participant SF as SellerFacadeImpl
+participant QF as SellerQueryFacadeImpl
+participant SD as SellerDomainFacade
+participant SR as SellerRepository
+participant AR as AccountRepository
+
+    C->>SC: GET /api/sellers/page?page=1&size=10
+    Note over SC: TokenInterceptor → UserContextHolder
+
+    alt size 越界（>MAX_SIZE 100）或 status 非法
+        SC-->>C: 400 {"code":400}
+    else 参数合法
+        SC->>SF: page(page, size, keyword, status)
+        SF->>QF: page(page, size, keyword, status)
+        QF->>SD: page(page, size, keyword, status)
+        SD->>SR: page(page, size, keyword, status)
+        Note over SR: SQL: SELECT COUNT(*) + SELECT ... LIMIT ?（固定 2 次）
+        SR-->>SD: PageResult<Seller>(total=N，仅含 account_id)
+        Note over SD,AR: 防 N+1：收集去重 accountId，一次批量查
+        SD->>AR: findByIds([1,2,3,...])
+        Note over AR: SQL: SELECT * FROM account WHERE id IN (...)
+        AR-->>SD: List<Account>
+        SD->>SD: 转 Map<Long,AccountInfo> 逐条回填
+        SD-->>QF: PageResult<Seller>(已补齐)
+        QF->>QF: 逐条 SellerConverter 脱敏
+        QF-->>SC: PageResult<SellerResponse>
+        SC-->>C: 200 {"code":0}
+        Note over SD,AR: 总计 2 次分页 SQL + 1 次 IN 查询，禁止逐条查 account
+    end
+```
+修改卖家资料
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 调用方
+    participant SC as SellerController
+    participant SF as SellerFacadeImpl
+    participant CF as SellerCmdFacadeImpl
+    participant SD as SellerDomainFacade
+    participant DS as SellerDomainService
+    participant SR as SellerRepository
+
+    C->>SC: PUT /api/sellers/{sellerId}（Bearer Token）
+    Note over SC: TokenInterceptor → UserContextHolder
+
+    alt 参数不合法
+        SC-->>C: 400 {"code":400}
+    else 参数合法
+        SC->>SF: update(sellerId, UpdateSellerRequest)
+        SF->>CF: update(sellerId, request)
+        CF->>SD: update(id, s -> SellerDomainService.updateProfile(s, name, phone, shopName))
+        SD->>SR: update(id, consumer)
+        Note over SR: SQL: SELECT * FROM seller WHERE id = ?（取 before）
+        alt 卖家不存在
+            SR-->>C: 404 {"code":3001}
+        else 卖家存在
+            SR->>SR: before 深拷贝为 after，consumer 只改非空字段
+            SR->>SR: 逐字段 diff（name / phone / shopName）
+            alt 无字段变化
+                Note over SR: 不执行 UPDATE，避免空 SQL
+            else 有字段变化
+                Note over SR: SQL: UPDATE seller SET 变化的列 WHERE id = ?
+            end
+            SR-->>SD: void
+            SD-->>CF: void
+            CF->>SD: getById(id) 回查最新值
+            SD->>SR: findById(id)
+            SR-->>SD: Seller
+            SD->>SD: enrich AccountInfo 回填
+            Note over CF,SR: 只改单表单条，不加 @Transactional
+            SD-->>CF: Seller
+            CF->>CF: SellerConverter 脱敏
+            CF-->>SC: SellerResponse
+            SC-->>C: 200 {"code":0}
+
+        end
+    end
+```
+
+卖家启停
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as 调用方
+    participant SC as SellerController
+    participant SF as SellerFacadeImpl
+    participant CF as SellerCmdFacadeImpl
+    participant SD as SellerDomainFacade
+    participant SR as SellerRepository
+
+    C->>SC: PUT /api/sellers/{sellerId}/status {"status":0}
+    Note over SC: TokenInterceptor → UserContextHolder
+    SC->>SF: updateStatus(sellerId, UpdateSellerStatusRequest)
+    SF->>CF: updateStatus(sellerId, status)
+    CF->>CF: UserStatusEnum.from(status)
+
+    alt status 不是 0 / 1
+        CF-->>C: 400 {"code":1008}
+    else status 合法
+        CF->>SD: updateStatus(sellerId, status)
+        SD->>SR: findById(sellerId)（先确认存在）
+        Note over SR: SQL: SELECT * FROM seller WHERE id = ?
+        alt 卖家不存在
+            SD-->>C: 404 {"code":3001}
+        else 卖家存在
+            SD->>SR: updateStatus(sellerId, status)
+            Note over SR: SQL: UPDATE seller SET status = ? WHERE id = ?
+            SD-->>CF: void
+            CF-->>SC: void
+            SC-->>C: 200 {"code":0}
+        end
+    end
+```
+
+
 ## 7. 接口设计
 
 ### 账号

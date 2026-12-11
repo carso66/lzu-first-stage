@@ -16,6 +16,9 @@ public interface AccountDomainFacade {
     /** 按登录账号查询账号聚合（不存在返回 null）。 */
     Account getByAccount(String account);
 
+    /** 按手机号查询账号聚合（不存在返回 null）。 */
+    Account getByPhone(String phone);
+
     /** 按账号 id 查询账号聚合（不存在抛 ACCOUNT_NOT_FOUND）。 */
     Account getById(Long id);
 

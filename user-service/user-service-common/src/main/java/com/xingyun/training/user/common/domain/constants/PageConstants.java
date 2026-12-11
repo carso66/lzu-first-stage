@@ -24,6 +24,10 @@ public final class PageConstants {
     public static final String DEFAULT_PAGE_TEXT = "1";
     /** 默认每页条数（注解字符串） */
     public static final String DEFAULT_SIZE_TEXT = "10";
+    /** 每页条数下限 */
+    public static final int MIN_SIZE = 1;
+    /** 每页条数上限 */
+    public static final int MAX_SIZE = 100;
 
     private PageConstants() {
     }
