@@ -68,8 +68,10 @@ public class BuyerDomainFacadeImpl implements BuyerDomainFacade {
     /** 修改买家启用状态。 */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        getById(id);
-        buyerRepository.updateStatus(id, status);
+        Buyer buyer = getById(id);
+        if (buyerRepository.updateStatus(id, status, buyer.getVersion()) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
     /** 分页查询买家，并批量回填账号信息（避免 N+1 查询）。 */

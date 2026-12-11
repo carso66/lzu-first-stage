@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * <p> @description Web/异常配置。
@@ -43,6 +44,12 @@ public class GlobalExceptionHandler {
                 .orElse(UserServiceErrorCode.PARAM_ERROR.getMessage());
         return ResponseEntity.badRequest()
                 .body(ResponseUtil.error(UserServiceErrorCode.PARAM_ERROR.getCode(), message));
+    }
+
+    /** 返回查询参数或路径参数类型不合法的业务响应。 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleArgumentTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return ResponseEntity.badRequest().body(ResponseUtil.error(UserServiceErrorCode.PARAM_ERROR));
     }
 
     @ExceptionHandler(Exception.class)

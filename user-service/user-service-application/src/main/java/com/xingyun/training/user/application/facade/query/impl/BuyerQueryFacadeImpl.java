@@ -4,22 +4,27 @@ import com.xingyun.training.user.application.converter.BuyerConverter;
 import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
 import com.xingyun.training.user.application.facade.query.BuyerQueryFacade;
 import com.xingyun.training.user.client.domain.response.buyer.BuyerResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
+import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.common.exception.BizException;
+import com.xingyun.training.user.common.exception.UserServiceErrorCode;
+import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * <p> @description 读操作门面。
  *
- * @author : 训练项目组
- * @date : 2026-11-28
+ * @author : 李松岩
+ * @date : 2026-12-10
  **/
 @Service
 public class BuyerQueryFacadeImpl implements BuyerQueryFacade {
 
     private final BuyerDomainFacade buyerDomainFacade;
 
+    /** 初始化买家查询门面。 */
     public BuyerQueryFacadeImpl(BuyerDomainFacade buyerDomainFacade) {
         this.buyerDomainFacade = buyerDomainFacade;
     }
@@ -33,7 +38,14 @@ public class BuyerQueryFacadeImpl implements BuyerQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<BuyerResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 AccountQueryFacadeImpl.page（实现后）
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        if (page <= 0 || size <= 0) {
+            throw new BizException(UserServiceErrorCode.PARAM_ERROR);
+        }
+        UserStatusEnum.from(status);
+        PageResult<Buyer> result = buyerDomainFacade.page(page, size, keyword, status);
+        List<BuyerResponse> list = result.getList().stream()
+                .map(BuyerConverter.INSTANCE::toResponse)
+                .toList();
+        return PageResult.of(list, result.getTotal(), result.getPage(), result.getSize());
     }
 }

@@ -1,6 +1,7 @@
 package com.xingyun.training.user.infrastructure.db.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
@@ -87,7 +88,7 @@ public class AccountRepositoryImpl implements AccountRepository {
 
     /**
      * 新增保存账号；仅用于新建持久化，更新请走 {@link #update(Long, Consumer)} /
-     * {@link #updateStatus(Long, UserStatusEnum)} / {@link #updatePassword(Long, String)}，禁止整对象覆盖。
+     * {@link #updateStatus(Long, UserStatusEnum, Integer)} / {@link #updatePassword(Long, String, Integer)}，禁止整对象覆盖。
      */
     @Override
     public Account save(Account account) {
@@ -153,32 +154,31 @@ public class AccountRepositoryImpl implements AccountRepository {
         if (!changed) {
             return;
         }
-        po.setUpdatedAt(System.currentTimeMillis());
-        accountMapper.updateById(po);
+        if (updateAtVersion(po, before.getVersion()) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
     /**
-     * 只更新 status 字段，避免整对象覆盖。
+     * 按预期版本更新状态，返回影响行数。
      */
     @Override
-    public void updateStatus(Long id, UserStatusEnum status) {
+    public int updateStatus(Long id, UserStatusEnum status, Integer expectedVersion) {
         AccountPO po = new AccountPO();
         po.setId(id);
         po.setStatus(status.getCode());
-        po.setUpdatedAt(System.currentTimeMillis());
-        accountMapper.updateById(po);
+        return updateAtVersion(po, expectedVersion);
     }
 
     /**
-     * 只更新 password_hash 字段。
+     * 按预期版本更新密码哈希，返回影响行数。
      */
     @Override
-    public void updatePassword(Long id, String passwordHash) {
+    public int updatePassword(Long id, String passwordHash, Integer expectedVersion) {
         AccountPO po = new AccountPO();
         po.setId(id);
         po.setPasswordHash(passwordHash);
-        po.setUpdatedAt(System.currentTimeMillis());
-        accountMapper.updateById(po);
+        return updateAtVersion(po, expectedVersion);
     }
 
     /**
@@ -188,5 +188,14 @@ public class AccountRepositoryImpl implements AccountRepository {
     public boolean existsByAccount(String account) {
         return accountMapper.selectCount(new LambdaQueryWrapper<AccountPO>()
                 .eq(AccountPO::getAccount, account)) > 0;
+    }
+
+    private int updateAtVersion(AccountPO changes, Integer expectedVersion) {
+        changes.setUpdatedAt(System.currentTimeMillis());
+        LambdaUpdateWrapper<AccountPO> condition = new LambdaUpdateWrapper<AccountPO>()
+                .eq(AccountPO::getId, changes.getId())
+                .eq(AccountPO::getVersion, expectedVersion)
+                .setSql("version = version + 1");
+        return accountMapper.update(changes, condition);
     }
 }

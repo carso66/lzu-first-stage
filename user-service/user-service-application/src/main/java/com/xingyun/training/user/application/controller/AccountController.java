@@ -82,14 +82,14 @@ public class AccountController {
     }
 
     /** 分页查询账号。 */
-    @Operation(summary = "分页查询账号", description = "需携带 Bearer Token，按关键字与状态分页查询账号（W1 作业待补全实现）")
+    @Operation(summary = "分页查询账号", description = "需携带 Bearer Token，按关键字与状态分页查询账号")
     @GetMapping(UserApiConstants.PATH_PAGE)
     public ApiResponse<PageResult<AccountResponseVO>> page(
             @Parameter(description = "页码（从 1 开始）", example = "1")
             @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
             @Parameter(description = "每页条数", example = "10")
             @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
-            @Parameter(description = "搜索关键字（账号/名称/手机号）")
+            @Parameter(description = "搜索关键字（账号/名称）")
             @RequestParam(name = PageConstants.PARAM_KEYWORD, required = false) String keyword,
             @Parameter(description = "状态（1 启用 / 0 禁用）")
             @RequestParam(name = PageConstants.PARAM_STATUS, required = false) Integer status) {
@@ -97,7 +97,7 @@ public class AccountController {
     }
 
     /** 启停。 */
-    @Operation(summary = "启停账号", description = "需携带 Bearer Token，启用或禁用指定账号（W1 作业待补全实现）")
+    @Operation(summary = "启停账号", description = "需携带 Bearer Token，启用或禁用指定账号")
     @PutMapping(UserApiConstants.PATH_ACCOUNT_STATUS)
     public ApiResponse<Void> updateStatus(
             @Parameter(description = "账号 ID", example = "1")
@@ -107,7 +107,7 @@ public class AccountController {
     }
 
     /** 修改密码。 */
-    @Operation(summary = "修改密码", description = "需携带 Bearer Token，校验原密码后更新为新密码（W1 作业待补全实现）")
+    @Operation(summary = "修改密码", description = "需携带 Bearer Token，校验原密码后更新为新密码")
     @PutMapping(UserApiConstants.PATH_ACCOUNT_PASSWORD)
     public ApiResponse<Void> changePassword(
             @Parameter(description = "账号 ID", example = "1")

@@ -69,6 +69,7 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
 
     /** 修改资料。 */
     @Override
+    @Transactional
     public BuyerResponse update(Long buyerId, UpdateBuyerRequest request) {
         buyerDomainFacade.update(buyerId, buyer -> BuyerDomainService.updateProfile(
                 buyer, request.getName(), request.getPhone(), request.getCooperationStatus()));
@@ -77,6 +78,7 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
 
     /** 修改状态。 */
     @Override
+    @Transactional
     public void updateStatus(Long buyerId, Integer status) {
         UserStatusEnum userStatus = UserStatusEnum.from(status);
         if (userStatus == null) {

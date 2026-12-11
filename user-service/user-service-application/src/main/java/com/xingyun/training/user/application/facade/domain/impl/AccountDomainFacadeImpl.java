@@ -48,22 +48,30 @@ public class AccountDomainFacadeImpl implements AccountDomainFacade {
     /** 修改状态。 */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        getById(id);
-        accountRepository.updateStatus(id, status);
+        Account account = getById(id);
+        if (accountRepository.updateStatus(id, status, account.getVersion()) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
     /** 修改密码。 */
     @Override
     public void changePassword(Long id, String oldPassword, String newPassword, PasswordAbility passwordAbility) {
         Account account = getById(id);
-        // 原密码错误时返回明确的 PASSWORD_ERROR，而不是登录失败
+        Integer expectedVersion = account.getVersion();
         try {
             AccountDomainService.verifyPassword(account, oldPassword, passwordAbility);
         } catch (BizException e) {
-            throw new BizException(UserServiceErrorCode.PASSWORD_ERROR);
+            if (e.getCode() == UserServiceErrorCode.LOGIN_FAILED.getCode()) {
+                throw new BizException(UserServiceErrorCode.PASSWORD_ERROR);
+            }
+            throw e;
         }
         AccountDomainService.changePassword(account, newPassword, passwordAbility);
-        accountRepository.updatePassword(account.getId(), account.getAccountInfo().getPassword().getHash());
+        String passwordHash = account.getAccountInfo().getPassword().getHash();
+        if (accountRepository.updatePassword(id, passwordHash, expectedVersion) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
     /** 分页查询。 */

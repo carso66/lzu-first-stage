@@ -1,64 +1,114 @@
 package com.xingyun.training.user.application.facade.domain.impl;
 
-import com.xingyun.training.user.common.exception.BizException;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
-
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
+import com.xingyun.training.user.common.exception.BizException;
+import com.xingyun.training.user.common.exception.UserServiceErrorCode;
+import com.xingyun.training.user.domain.aggregate.account.entity.AccountInfo;
+import com.xingyun.training.user.domain.aggregate.account.repository.AccountRepository;
+import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
- * <p> @description 领域门面，编排领域能力。
+ * <p> @description 编排卖家仓储操作与关联账号信息回填。
  *
- * @author : 训练项目组
- * @date : 2026-11-28
+ * @author : 李松岩
+ * @date : 2026-12-10
  **/
 @Service
 public class SellerDomainFacadeImpl implements SellerDomainFacade {
 
-    /** 创建。 */
+    private final SellerRepository sellerRepository;
+    private final AccountRepository accountRepository;
+
+    /** 初始化卖家领域门面。 */
+    public SellerDomainFacadeImpl(SellerRepository sellerRepository, AccountRepository accountRepository) {
+        this.sellerRepository = sellerRepository;
+        this.accountRepository = accountRepository;
+    }
+
+    /** 保存新建卖家。 */
     @Override
     public Seller create(Seller seller) {
-        // TODO 第一周作业：调用 SellerRepository.save
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        return sellerRepository.save(seller);
     }
 
-    /** 按 id 查询。 */
+    /** 按卖家 ID 查询并回填账号信息。 */
     @Override
     public Seller getById(Long id) {
-        // TODO 第一周作业：调用 SellerRepository.findById，找不到抛 SELLER_NOT_FOUND
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        Seller seller = sellerRepository.findById(id)
+                .orElseThrow(() -> new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
+        enrich(seller);
+        return seller;
     }
 
-    /** 按账号 id 查询。 */
+    /** 按账号 ID 查询卖家并回填账号信息。 */
     @Override
     public Seller getByAccountId(Long accountId) {
-        // TODO 第一周作业：调用 SellerRepository.findByAccountId
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        Seller seller = sellerRepository.findByAccountId(accountId)
+                .orElseThrow(() -> new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
+        enrich(seller);
+        return seller;
     }
 
-    /** 修改资料。 */
+    /** 按字段差异修改卖家资料。 */
     @Override
     public void update(Long id, Consumer<Seller> consumer) {
-        // TODO 第一周作业：调用 SellerRepository.update
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        sellerRepository.update(id, consumer);
     }
 
-    /** 修改状态。 */
+    /** 使用本次读取的版本修改卖家启用状态。 */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        // TODO 第一周作业：调用 SellerRepository.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        Seller seller = getById(id);
+        if (sellerRepository.updateStatus(id, status, seller.getVersion()) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
-    /** 分页查询。 */
+    /** 查询卖家分页并批量回填本页的关联账号信息。 */
     @Override
     public PageResult<Seller> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：调用 SellerRepository.page
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        PageResult<Seller> result = sellerRepository.page(page, size, keyword, status);
+        List<Long> accountIds = result.getList().stream()
+                .map(this::accountIdOf)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (accountIds.isEmpty()) {
+            return result;
+        }
+
+        Map<Long, AccountInfo> accountInfoById = accountRepository.findByIds(accountIds).stream()
+                .filter(account -> account.getAccountInfo() != null)
+                .collect(Collectors.toMap(Account::getId, Account::getAccountInfo));
+        for (Seller seller : result.getList()) {
+            AccountInfo info = accountInfoById.get(accountIdOf(seller));
+            if (info != null) {
+                seller.setAccountInfo(info);
+            }
+        }
+        return result;
+    }
+
+    private void enrich(Seller seller) {
+        Long accountId = accountIdOf(seller);
+        if (accountId != null) {
+            accountRepository.findById(accountId).map(Account::getAccountInfo).ifPresent(seller::setAccountInfo);
+        }
+    }
+
+    private Long accountIdOf(Seller seller) {
+        AccountInfo info = seller.getAccountInfo();
+        return info == null ? null : info.getAccountId();
     }
 }
