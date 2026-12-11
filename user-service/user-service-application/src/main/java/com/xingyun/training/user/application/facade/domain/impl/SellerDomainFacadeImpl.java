@@ -2,7 +2,7 @@ package com.xingyun.training.user.application.facade.domain.impl;
 
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
-
+import com.xingyun.training.user.domain.aggregate.account.entity.AccountInfo;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
@@ -13,8 +13,10 @@ import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import org.springframework.stereotype.Service;
 
 import java.util.function.Consumer;
-
-import static feign.Capability.enrich;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * <p> @description 领域门面，编排领域能力。
@@ -42,13 +44,11 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
     /** 按卖家 id 查询并回填账号信息。 */
     @Override
     public Seller getById(Long id) {
-        // TODO 第一周作业：调用 SellerRepository.findById，找不到抛 SELLER_NOT_FOUND
         Seller seller = sellerRepository.findById(id)
                 .orElseThrow(() ->
                         new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
         enrich(seller);
         return seller;
-//        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
     }
 
     /** 按账号 id 查询。 */
@@ -75,8 +75,9 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
     /** 分页查询。 */
     @Override
     public PageResult<Seller> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：调用 SellerRepository.page
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        PageResult<Seller> result = sellerRepository.page(page, size, keyword, status);
+            enrichList(result.getList());
+            return result;
     }
 
     /** 根据关联账号编号，回填完整账号信息。*/
@@ -91,5 +92,42 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
         accountRepository.findById(accountId)
                 .map(Account::getAccountInfo)
                 .ifPresent(seller::setAccountInfo);
+    }
+
+    /** 一次批量查询当前关联账号，再按编号回填。 */
+    private void enrichList(List<Seller> sellers) {
+        if (sellers == null || sellers.isEmpty()) {
+            return;
+        }
+        List<Long> accountIds = sellers.stream()
+                .map(Seller::getAccountInfo)
+                .filter(Objects::nonNull)
+                .map(AccountInfo::getAccountId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (accountIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, AccountInfo> accountInfoMap = accountRepository.findByIds(accountIds).stream()
+                .filter(account -> account != null && account.getAccountInfo() != null)
+                .filter(account -> account.getId() != null
+                        || account.getAccountInfo().getAccount() != null)
+                .collect(Collectors.toMap(
+                        account -> account.getId() != null
+                            ? account.getId() : account.getAccountInfo().getAccountId(),
+                        Account::getAccountInfo,
+                        (left, right) -> left));
+
+        for (Seller seller : sellers) {
+            Long accountId = seller.getAccountInfo() == null
+                    ? null : seller.getAccountInfo().getAccountId();
+            AccountInfo accountInfo = accountInfoMap.get(accountId);
+            if (accountInfo != null) {
+                seller.setAccountInfo(accountInfo);
+            }
+        }
+
     }
 }

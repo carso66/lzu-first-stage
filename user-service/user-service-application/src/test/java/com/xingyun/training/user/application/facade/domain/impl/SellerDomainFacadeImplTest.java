@@ -68,4 +68,52 @@ class SellerDomainFacadeImplTest {
         assertEquals(UserServiceErrorCode.SELLER_NOT_FOUND.getCode(), exception.getCode());
         verifyNoInteractions(accountRepository);
     }
+
+    @Test
+    void pageEnrichesAccountsInSingleBatch() {
+        // Arrange
+        Seller seller1 = new Seller();
+        seller1.getAccountInfo().setAccountId(70L);
+        Seller seller2 = new Seller();
+        seller2.getAccountInfo().setAccountId(80L);
+
+        Account account1 = new Account();
+        account1.setId(70L);
+        account1.getAccountInfo().setAccountId(70L);
+        account1.getAccountInfo().setAccount("seller70");
+        Account account2 = new Account();
+        account2.setId(80L);
+        account2.getAccountInfo().setAccountId(80L);
+        account2.getAccountInfo().setAccount("seller80");
+
+        when(sellerRepository.page(1, 10, null, null))
+                .thenReturn(PageResult.of(List.of(seller1, seller2), 2L, 1, 10));
+        when(accountRepository.findByIds(List.of(70L, 80L)))
+                .thenReturn(List.of(account2, account1));
+
+        // Act
+        PageResult<Seller> result = facade.page(1, 10, null, null);
+
+        // Assert
+        assertEquals(2L, result.getTotal());
+        assertEquals("seller70", result.getList().get(0).getAccountInfo().getAccount());
+        assertEquals("seller80", result.getList().get(1).getAccountInfo().getAccount());
+        verify(accountRepository).findByIds(List.of(70L, 80L));
+        verify(accountRepository, never()).findById(any());
+    }
+
+    @Test
+    void pageSkipsAccountLookupWhenEmpty() {
+        // Arrange
+        when(sellerRepository.page(1, 10, "none", null))
+                .thenReturn(PageResult.of(List.of(), 0L, 1, 10));
+
+        // Act
+        PageResult<Seller> result = facade.page(1, 10, "none", null);
+
+        // Assert
+        assertEquals(0L, result.getTotal());
+        assertEquals(List.of(), result.getList());
+        verifyNoInteractions(accountRepository);
+    }
 }
