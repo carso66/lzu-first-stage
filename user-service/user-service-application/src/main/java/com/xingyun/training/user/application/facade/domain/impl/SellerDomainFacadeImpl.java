@@ -51,11 +51,14 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
         return seller;
     }
 
-    /** 按账号 id 查询。 */
+    /** 按账号 id 查询卖家并回填账号信息。 */
     @Override
     public Seller getByAccountId(Long accountId) {
-        // TODO 第一周作业：调用 SellerRepository.findByAccountId
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        Seller seller = sellerRepository.findByAccountId(accountId)
+                .orElseThrow(() ->
+                        new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
+        enrich(seller);
+        return seller;
     }
 
     /** 修改资料。 */

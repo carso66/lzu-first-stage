@@ -50,8 +50,11 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public Optional<Seller> findByAccountId(Long accountId) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.findByAccountId
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        SellerPO po = sellerMapper.selectOne(
+                new LambdaQueryWrapper<SellerPO>()
+                        .eq(SellerPO::getAccountId, accountId));
+        return Optional.ofNullable(po)
+                .map(SellerPOConverter.INSTANCE::toDomain);
     }
 
     /**

@@ -116,4 +116,57 @@ class SellerDomainFacadeImplTest {
         assertEquals(List.of(), result.getList());
         verifyNoInteractions(accountRepository);
     }
+
+    @Test
+    void getByAccountIdEnrichAccountInfo() {
+        // Arrange: 卖家编号和账号编号故意不同
+        Seller seller = new Seller();
+        seller.setId(7L);
+        seller.getAccountInfo().setAccountId(70L);
+
+        Account account = new Account();
+        account.setId(70L);
+        account.getAccountInfo().setAccountId(70L);
+        account.getAccountInfo().setAccount("seller70");
+
+        when(sellerRepository.findByAccountId(70L))
+                .thenReturn(Optional.of(seller));
+        when(accountRepository.findById(70L))
+                .thenReturn(Optional.of(account));
+
+        // Act
+        Seller result = facade.getByAccountId(70L);
+
+        // Assert
+        assertEquals(Long.valueOf(7L), result.getId());
+        assertEquals(Long.valueOf(70L),
+                result.getAccountInfo().getAccountId());
+        assertEquals("seller70", result.getAccountInfo().getAccount());
+        assertSame(account.getAccountInfo(), result.getAccountInfo());
+
+        verify(sellerRepository).findByAccountId(70L);
+        verify(sellerRepository, never()).findById(any());
+        verify(accountRepository).findById(70L);
+    }
+
+    @Test
+    void getByAccountIdThrowsWhenSellerDoesNotExist() {
+        // Arrange
+        when(sellerRepository.findByAccountId(999L))
+                .thenReturn(Optional.empty());
+
+        // Act
+        BizException exception = assertThrows(
+                BizException.class,
+                () -> facade.getByAccountId(999L)
+        );
+
+        // Assert
+        assertEquals(
+                UserServiceErrorCode.SELLER_NOT_FOUND.getCode(),
+                exception.getCode()
+        );
+        verify(sellerRepository).findByAccountId(999L);
+        verifyNoInteractions(accountRepository);
+    }
 }
