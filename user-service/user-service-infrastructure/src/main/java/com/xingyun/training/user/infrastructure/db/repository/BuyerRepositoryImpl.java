@@ -26,7 +26,7 @@ import java.util.function.Consumer;
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
-@Repository
+@Repository  // 负责将领域对象 Buyer 与数据库持久化对象 BuyerPO 相互转换和操作
 public class BuyerRepositoryImpl implements BuyerRepository {
 
     private final BuyerMapper buyerMapper;
@@ -73,7 +73,7 @@ public class BuyerRepositoryImpl implements BuyerRepository {
 
     /**
      * 新增保存买家；仅用于新建持久化，更新请走 {@link #update(Long, Consumer)} /
-     * {@link #updateStatus(Long, UserStatusEnum)}，禁止整对象覆盖。
+     * {@link #updateStatus(Long, UserStatusEnum)}，禁止整个对象覆盖。
      */
     @Override
     public Buyer save(Buyer buyer) {
@@ -84,8 +84,9 @@ public class BuyerRepositoryImpl implements BuyerRepository {
         long now = System.currentTimeMillis();
         po.setCreatedAt(now);
         po.setUpdatedAt(now);
-        po.setVersion(BaseEntity.INITIAL_VERSION);
+        po.setVersion(BaseEntity.INITIAL_VERSION);  // version: 乐观锁版本号
         buyerMapper.insert(po);
+        // 把数据库生成/确定的值回填到领域对象（保证内存中的对象与数据库中的记录一致）
         buyer.setId(po.getId());
         buyer.getBuyerInfo().setBuyerId(po.getId());
         buyer.setCreatedAt(po.getCreatedAt());
@@ -96,6 +97,7 @@ public class BuyerRepositoryImpl implements BuyerRepository {
 
     /**
      * 用 consumer 显式指定要更新的字段；先加载领域对象深拷贝，修改后按字段 diff 局部回写。
+     * 字段级局部更新，避免“整个对象覆盖”导致的并发问题。
      */
     @Override
     public void update(Long id, Consumer<Buyer> consumer) {
@@ -133,7 +135,7 @@ public class BuyerRepositoryImpl implements BuyerRepository {
     }
 
     /**
-     * 只更新 status 字段，避免整对象覆盖。
+     * 只更新 status 字段，避免整个对象覆盖。
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {

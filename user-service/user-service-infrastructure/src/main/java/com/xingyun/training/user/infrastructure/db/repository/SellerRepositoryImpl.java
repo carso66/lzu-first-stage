@@ -5,11 +5,18 @@ import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
+import com.xingyun.training.user.domain.aggregate.BaseEntity;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
+import com.xingyun.training.user.infrastructure.db.converter.SellerPOConverter;
+import com.xingyun.training.user.infrastructure.db.entity.SellerPO;
 import com.xingyun.training.user.infrastructure.db.mapper.SellerMapper;
+import com.xingyun.training.user.domain.aggregate.BaseEntity;
+import com.xingyun.training.user.infrastructure.db.converter.SellerPOConverter;
+import com.xingyun.training.user.infrastructure.db.entity.SellerPO;
 import org.springframework.stereotype.Repository;
 
+import java.awt.desktop.UserSessionEvent;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -60,8 +67,25 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public Seller save(Seller seller) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.save
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        SellerPO po = SellerPOConverter.INSTANCE.toPO(seller);
+        if (po == null || po.getId() != null) {
+            throw new BizException(UserServiceErrorCode.PARAM_ERROR);
+        }
+
+        long now = System.currentTimeMillis();
+        po.setCreatedAt(now);
+        po.setUpdatedAt(now);
+        po.setVersion(BaseEntity.INITIAL_VERSION);
+
+        sellerMapper.insert(po);
+
+        seller.setId(po.getId());
+        seller.getSellerInfo().setSellerId(po.getId());
+        seller.setCreatedAt(po.getCreatedAt());
+        seller.setUpdatedAt(po.getUpdatedAt());
+        seller.setVersion(po.getVersion());
+        return seller;
+//        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
     }
 
     /**
