@@ -6,7 +6,6 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
 /**
  * <p> @description 用户服务启动类。
- *
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
