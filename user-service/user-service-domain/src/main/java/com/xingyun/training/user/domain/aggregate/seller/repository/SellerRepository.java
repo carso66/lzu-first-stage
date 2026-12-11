@@ -41,7 +41,7 @@ public interface SellerRepository {
     void update(Long id, Consumer<Seller> consumer);
 
     /**
-     * 只更新卖家启用/禁用状态。
+     * 按预期版本更新卖家状态，返回影响行数。
      */
-    void updateStatus(Long id, UserStatusEnum status);
+    int updateStatus(Long id, UserStatusEnum status, Integer expectedVersion);
 }
