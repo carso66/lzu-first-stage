@@ -64,8 +64,7 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
     /** 修改资料。 */
     @Override
     public void update(Long id, Consumer<Seller> consumer) {
-        // TODO 第一周作业：调用 SellerRepository.update
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        sellerRepository.update(id, consumer);
     }
 
     /** 修改状态。 */

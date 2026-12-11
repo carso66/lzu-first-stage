@@ -78,8 +78,9 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
     /** 修改资料。 */
     @Override
     public SellerResponse update(Long sellerId, UpdateSellerRequest request) {
-        // TODO 第一周作业：调用 SellerDomainFacade.update
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        sellerDomainFacade.update(sellerId, seller -> SellerDomainService.updateProfile(
+                seller, request.getName(), request.getPhone(), request.getShopName()));
+        return SellerConverter.INSTANCE.toResponse(sellerDomainFacade.getById(sellerId));
     }
 
     /** 修改状态。 */
