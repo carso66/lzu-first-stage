@@ -142,11 +142,14 @@ public class SellerRepositoryImpl implements SellerRepository {
     }
 
     /**
-     * 只更新卖家启用/禁用状态。
+     * 只更新卖家启用/禁用状态及更新时间。
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        SellerPO po = new SellerPO();
+        po.setId(id);
+        po.setStatus(status.getCode());
+        po.setUpdatedAt(System.currentTimeMillis());
+        sellerMapper.updateById(po);
     }
 }

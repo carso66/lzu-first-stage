@@ -86,4 +86,24 @@ class SellerRepositoryImplTest {
         assertEquals(UserServiceErrorCode.SELLER_NOT_FOUND.getCode(), exception.getCode());
         verify(sellerMapper, never()).updateById(any(SellerPO.class));
     }
+
+    @Test
+    void shouldUpdateOnlyStatus() {
+        // Act
+        repository.updateStatus(7L, UserStatusEnum.DISABLED);
+
+        // Assert
+        ArgumentCaptor<SellerPO> captor = ArgumentCaptor.forClass(SellerPO.class);
+        verify(sellerMapper).updateById(captor.capture());
+        SellerPO updated = captor.getValue();
+        assertEquals(Long.valueOf(7L), updated.getId());
+        assertEquals(Integer.valueOf(0), updated.getStatus());
+        assertNotNull(updated.getUpdatedAt());
+        assertNull(updated.getName());
+        assertNull(updated.getPhone());
+        assertNull(updated.getShopName());
+        assertNull(updated.getAccountId());
+        assertNull(updated.getCreatedAt());
+        assertNull(updated.getVersion());  // 乐观锁版本号
+    }
 }

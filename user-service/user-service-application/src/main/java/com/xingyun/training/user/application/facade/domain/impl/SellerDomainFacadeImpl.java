@@ -67,11 +67,11 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
         sellerRepository.update(id, consumer);
     }
 
-    /** 修改状态。 */
+    /** 修改状态。（确认卖家存在后修改）*/
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        // TODO 第一周作业：调用 SellerRepository.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        getById(id);
+        sellerRepository.updateStatus(id, status);
     }
 
     /** 分页查询。 */

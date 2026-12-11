@@ -86,7 +86,10 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
     /** 修改状态。 */
     @Override
     public void updateStatus(Long sellerId, Integer status) {
-        // TODO 第一周作业：调用 SellerDomainFacade.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        UserStatusEnum userStatus = UserStatusEnum.from(status);
+        if (userStatus == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
+        sellerDomainFacade.updateStatus(sellerId, userStatus);
     }
 }

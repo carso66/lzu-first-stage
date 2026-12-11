@@ -8,6 +8,7 @@ import com.xingyun.training.user.domain.aggregate.account.repository.AccountRepo
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
+import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -167,6 +168,39 @@ class SellerDomainFacadeImplTest {
                 exception.getCode()
         );
         verify(sellerRepository).findByAccountId(999L);
+        verifyNoInteractions(accountRepository);
+    }
+
+    @Test
+    void updateStatusDelegatesWhenSellerExists() {
+        // Arrange
+        Seller seller = new Seller();
+        seller.setId(7L);
+        seller.getAccountInfo().setAccountId(70L);
+        when(sellerRepository.findById(7L)).thenReturn(Optional.of(seller));
+        when(accountRepository.findById(70L)).thenReturn(Optional.empty());
+
+        // Act
+        facade.updateStatus(7L, UserStatusEnum.DISABLED);
+
+        // Assert
+        verify(sellerRepository).findById(7L);
+        verify(sellerRepository).updateStatus(7L, UserStatusEnum.DISABLED);
+    }
+
+    @Test
+    void updateStatusRejectsMissingSeller() {
+        // Arrange
+        when(sellerRepository.findById(999L)).thenReturn(Optional.empty());
+
+        // Act
+        BizException exception = assertThrows(BizException.class,
+                () -> facade.updateStatus(999L, UserStatusEnum.DISABLED)
+                );
+
+        // Assert
+        assertEquals(UserServiceErrorCode.SELLER_NOT_FOUND.getCode(), exception.getCode());
+        verify(sellerRepository, never()).updateStatus(any(), any());
         verifyNoInteractions(accountRepository);
     }
 }
