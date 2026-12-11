@@ -22,6 +22,9 @@ public interface AccountRepository {
      */
     Optional<Account> findByAccount(String account);
 
+    /** 判断手机号是否已被账号占用。 */
+    boolean existsByPhone(String phone);
+
     /**
      * 按账号 id 查询账号聚合。
      */
