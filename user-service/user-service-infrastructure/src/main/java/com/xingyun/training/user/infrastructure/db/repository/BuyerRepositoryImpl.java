@@ -3,6 +3,7 @@ package com.xingyun.training.user.infrastructure.db.repository;
 import com.xingyun.training.user.domain.aggregate.BaseEntity;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
@@ -73,7 +74,7 @@ public class BuyerRepositoryImpl implements BuyerRepository {
 
     /**
      * 新增保存买家；仅用于新建持久化，更新请走 {@link #update(Long, Consumer)} /
-     * {@link #updateStatus(Long, UserStatusEnum)}，禁止整对象覆盖。
+     * {@link #updateStatus(Long, UserStatusEnum, Integer)}，禁止整对象覆盖。
      */
     @Override
     public Buyer save(Buyer buyer) {
@@ -128,19 +129,28 @@ public class BuyerRepositoryImpl implements BuyerRepository {
         if (!changed) {
             return;
         }
-        po.setUpdatedAt(System.currentTimeMillis());
-        buyerMapper.updateById(po);
+        if (updateAtVersion(po, before.getVersion()) == 0) {
+            throw new BizException(UserServiceErrorCode.CONFLICT);
+        }
     }
 
     /**
-     * 只更新 status 字段，避免整对象覆盖。
+     * 按预期版本更新状态，返回影响行数。
      */
     @Override
-    public void updateStatus(Long id, UserStatusEnum status) {
+    public int updateStatus(Long id, UserStatusEnum status, Integer expectedVersion) {
         BuyerPO po = new BuyerPO();
         po.setId(id);
         po.setStatus(status.getCode());
-        po.setUpdatedAt(System.currentTimeMillis());
-        buyerMapper.updateById(po);
+        return updateAtVersion(po, expectedVersion);
+    }
+
+    private int updateAtVersion(BuyerPO changes, Integer expectedVersion) {
+        changes.setUpdatedAt(System.currentTimeMillis());
+        LambdaUpdateWrapper<BuyerPO> condition = new LambdaUpdateWrapper<BuyerPO>()
+                .eq(BuyerPO::getId, changes.getId())
+                .eq(BuyerPO::getVersion, expectedVersion)
+                .setSql("version = version + 1");
+        return buyerMapper.update(changes, condition);
     }
 }

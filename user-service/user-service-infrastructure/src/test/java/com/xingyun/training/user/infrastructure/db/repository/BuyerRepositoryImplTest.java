@@ -59,6 +59,7 @@ class BuyerRepositoryImplTest {
     void shouldUpdateOnlyChangedFieldsAndLeaveUnchangedFieldsNull() {
         // Arrange
         when(buyerMapper.selectById(BUYER_ID)).thenReturn(existingBuyerPO());
+        when(buyerMapper.update(any(BuyerPO.class), any())).thenReturn(1);
 
         // Act
         repository.update(BUYER_ID, buyer -> {
@@ -69,7 +70,8 @@ class BuyerRepositoryImplTest {
         // Assert
         ArgumentCaptor<BuyerPO> captor = ArgumentCaptor.forClass(BuyerPO.class);
         verify(buyerMapper).selectById(BUYER_ID);
-        verify(buyerMapper).updateById(captor.capture());
+        verify(buyerMapper).update(captor.capture(), any());
+        verify(buyerMapper, never()).updateById(any(BuyerPO.class));
 
         BuyerPO updatedPo = captor.getValue();
         assertEquals(BUYER_ID, updatedPo.getId());
@@ -84,7 +86,7 @@ class BuyerRepositoryImplTest {
     }
 
     @Test
-    void shouldSkipUpdateByIdWhenNoFieldsChanged() {
+    void shouldSkipUpdateWhenNoFieldsChanged() {
         // Arrange
         when(buyerMapper.selectById(BUYER_ID)).thenReturn(existingBuyerPO());
 
@@ -96,6 +98,7 @@ class BuyerRepositoryImplTest {
         // Assert
         verify(buyerMapper).selectById(BUYER_ID);
         verify(buyerMapper, never()).updateById(any(BuyerPO.class));
+        verify(buyerMapper, never()).update(any(BuyerPO.class), any());
     }
 
     @Test
@@ -110,6 +113,22 @@ class BuyerRepositoryImplTest {
         // Assert
         assertEquals(UserServiceErrorCode.BUYER_NOT_FOUND.getCode(), ex.getCode());
         verify(buyerMapper).selectById(BUYER_ID);
+        verify(buyerMapper, never()).updateById(any(BuyerPO.class));
+        verify(buyerMapper, never()).update(any(BuyerPO.class), any());
+    }
+
+    @Test
+    void shouldReportConflictWhenVersionedUpdateAffectsNoRows() {
+        // Arrange
+        when(buyerMapper.selectById(BUYER_ID)).thenReturn(existingBuyerPO());
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> repository.update(BUYER_ID, buyer -> buyer.getBuyerInfo().setName("新名称")));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.CONFLICT.getCode(), ex.getCode());
+        verify(buyerMapper).update(any(BuyerPO.class), any());
         verify(buyerMapper, never()).updateById(any(BuyerPO.class));
     }
 
