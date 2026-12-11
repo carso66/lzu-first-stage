@@ -7,12 +7,14 @@ import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 
 /**
- * <p> @description 卖家领域服务：创建、启停校验、资料修改（第一周作业可继续补）。
+ * <p> @description 卖家领域服务：创建、启停校验与资料修改。
  *
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
 public final class SellerDomainService {
+
+    private static final String PHONE_PATTERN = "[0-9]{11}";
 
     private SellerDomainService() {
     }
@@ -28,6 +30,18 @@ public final class SellerDomainService {
         seller.getSellerInfo().setShopName(shopName);
         seller.getSellerInfo().setStatus(UserStatusEnum.ENABLED);
         return seller;
+    }
+
+    /** 将注册和资料维护使用的手机号规范化为 11 位数字。 */
+    public static String normalizePhone(String phone) {
+        if (phone == null) {
+            throw new BizException(UserServiceErrorCode.PARAM_ERROR);
+        }
+        String normalized = phone.strip();
+        if (!normalized.matches(PHONE_PATTERN)) {
+            throw new BizException(UserServiceErrorCode.PARAM_ERROR);
+        }
+        return normalized;
     }
 
     /**

@@ -181,6 +181,12 @@ public class AccountRepositoryImpl implements AccountRepository {
         accountMapper.updateById(po);
     }
 
+    /** 判断手机号是否已被账号占用。 */
+    @Override
+    public boolean existsByPhone(String phone) {
+        return accountMapper.exists(new LambdaQueryWrapper<AccountPO>().eq(AccountPO::getPhone, phone));
+    }
+
     /**
      * 判断指定登录账号是否已存在。
      */

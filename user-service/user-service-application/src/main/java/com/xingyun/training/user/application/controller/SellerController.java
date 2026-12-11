@@ -38,7 +38,7 @@ import java.util.List;
  * @author : 训练项目组
  * @date : 2026-11-29
  **/
-@Tag(name = "卖家接口", description = "卖家注册、详情、分页、资料修改与启停（W1 作业待补全实现）")
+@Tag(name = "卖家接口", description = "卖家注册、详情、分页、资料修改与启停")
 @RestController
 @RequestMapping(UserApiConstants.SELLER_BASE)
 public class SellerController {
@@ -51,7 +51,7 @@ public class SellerController {
 
     /** 注册。 */
     @Operation(summary = "注册卖家（免鉴权）",
-            description = "同事务创建 SELLER 角色账号与卖家档案；重复账号或手机号返回 409（W1 作业待补全实现）")
+            description = "同事务创建 SELLER 角色账号与卖家档案；重复账号或手机号返回 409")
     @SecurityRequirements
     @PostMapping(UserApiConstants.PATH_REGISTER)
     public ApiResponse<SellerResponseVO> register(@Valid @RequestBody RegisterSellerRequestVO vo) {
@@ -59,7 +59,7 @@ public class SellerController {
     }
 
     /** 按 id 查询详情。 */
-    @Operation(summary = "查询卖家详情", description = "需携带 Bearer Token，按卖家 ID 查询详情（W1 作业待补全实现）")
+    @Operation(summary = "查询卖家详情", description = "需携带 Bearer Token，按卖家 ID 查询详情")
     @GetMapping(UserApiConstants.PATH_SELLER_DETAIL)
     public ApiResponse<SellerResponseVO> detail(
             @Parameter(description = "卖家 ID", example = "1")
@@ -68,7 +68,7 @@ public class SellerController {
     }
 
     /** 分页查询卖家。 */
-    @Operation(summary = "分页查询卖家", description = "需携带 Bearer Token，按关键字与状态分页查询卖家（W1 作业待补全实现）")
+    @Operation(summary = "分页查询卖家", description = "需携带 Bearer Token，按关键字与状态分页查询卖家")
     @GetMapping(UserApiConstants.PATH_PAGE)
     public ApiResponse<PageResult<SellerResponseVO>> page(
             @Parameter(description = "页码（从 1 开始）", example = "1")
@@ -83,7 +83,7 @@ public class SellerController {
     }
 
     /** 修改资料。 */
-    @Operation(summary = "修改卖家资料", description = "需携带 Bearer Token，按变更字段局部更新卖家资料（W1 作业待补全实现）")
+    @Operation(summary = "修改卖家资料", description = "需携带 Bearer Token，按变更字段局部更新卖家资料")
     @PutMapping(UserApiConstants.PATH_SELLER_DETAIL)
     public ApiResponse<SellerResponseVO> update(
             @Parameter(description = "卖家 ID", example = "1")
@@ -93,7 +93,7 @@ public class SellerController {
     }
 
     /** 启停。 */
-    @Operation(summary = "启停卖家", description = "需携带 Bearer Token，启用或禁用指定卖家（W1 作业待补全实现）")
+    @Operation(summary = "启停卖家", description = "需携带 Bearer Token，启用或禁用指定卖家")
     @PutMapping(UserApiConstants.PATH_SELLER_STATUS)
     public ApiResponse<Void> updateStatus(
             @Parameter(description = "卖家 ID", example = "1")

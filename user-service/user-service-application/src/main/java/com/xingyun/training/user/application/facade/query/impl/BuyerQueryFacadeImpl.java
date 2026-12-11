@@ -3,10 +3,9 @@ package com.xingyun.training.user.application.facade.query.impl;
 import com.xingyun.training.user.application.converter.BuyerConverter;
 import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
 import com.xingyun.training.user.application.facade.query.BuyerQueryFacade;
+import com.xingyun.training.user.application.facade.query.PageQuery;
 import com.xingyun.training.user.client.domain.response.buyer.BuyerResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
-import com.xingyun.training.user.common.exception.BizException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +32,9 @@ public class BuyerQueryFacadeImpl implements BuyerQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<BuyerResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 AccountQueryFacadeImpl.page（实现后）
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        PageQuery.validate(page, size, status);
+        var result = buyerDomainFacade.page(page, size, keyword, status);
+        var responses = result.getList().stream().map(BuyerConverter.INSTANCE::toResponse).toList();
+        return PageResult.of(responses, result.getTotal(), result.getPage(), result.getSize());
     }
 }
