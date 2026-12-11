@@ -41,7 +41,9 @@ public class SellerRepositoryImpl implements SellerRepository {
     @Override
     public Optional<Seller> findById(Long id) {
         // TODO 第一周作业：参考 BuyerRepositoryImpl.findById
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        return Optional.ofNullable(sellerMapper.selectById(id))
+                .map(SellerPOConverter.INSTANCE::toDomain);
+//        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
     }
 
     /**
