@@ -8,12 +8,9 @@ import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.domain.aggregate.BaseEntity;
-import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
-import com.xingyun.training.user.infrastructure.db.converter.BuyerPOConverter;
 import com.xingyun.training.user.infrastructure.db.converter.SellerPOConverter;
-import com.xingyun.training.user.infrastructure.db.entity.BuyerPO;
 import com.xingyun.training.user.infrastructure.db.entity.SellerPO;
 import com.xingyun.training.user.infrastructure.db.mapper.SellerMapper;
 import org.springframework.stereotype.Repository;
@@ -43,7 +40,6 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public Optional<Seller> findById(Long id) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.findById
         SellerPO po = sellerMapper.selectById(id);
 
         if (po == null) {
@@ -60,7 +56,6 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public Optional<Seller> findByAccountId(Long accountId) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.findByAccountId
         SellerPO po = sellerMapper.selectOne(new LambdaQueryWrapper<SellerPO>()
                 .eq(SellerPO::getAccountId, accountId));
         return Optional.ofNullable(po).map(SellerPOConverter.INSTANCE::toDomain);
@@ -71,10 +66,11 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public PageResult<Seller> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.page
         LambdaQueryWrapper<SellerPO> wrapper = new LambdaQueryWrapper<>();
         if (keyword != null && !keyword.isBlank()) {
-            wrapper.and(w -> w.like(SellerPO::getName, keyword).or().like(SellerPO::getPhone, keyword));
+            wrapper.and(w -> w.like(SellerPO::getName, keyword)
+                    .or().like(SellerPO::getPhone, keyword)
+                    .or().like(SellerPO::getShopName, keyword));
         }
         if (status != null) {
             wrapper.eq(SellerPO::getStatus, status);
@@ -91,7 +87,6 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public Seller save(Seller seller) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.save
         SellerPO po = SellerPOConverter.INSTANCE.toPO(seller);
         if (po == null || po.getId() != null) {
             throw new BizException(UserServiceErrorCode.PARAM_ERROR);
@@ -114,7 +109,6 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public void update(Long id, Consumer<Seller> consumer) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.update
         Seller before = findById(id).orElseThrow(() -> new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
         Seller after = SellerPOConverter.INSTANCE.toDomain(SellerPOConverter.INSTANCE.toPO(before));
         consumer.accept(after);
@@ -152,7 +146,6 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
-        // TODO 第一周作业：参考 BuyerRepositoryImpl.updateStatus
         SellerPO po = new SellerPO();
         po.setId(id);
         po.setStatus(status.getCode());

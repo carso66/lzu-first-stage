@@ -1,15 +1,10 @@
 package com.xingyun.training.user.application.facade.query.impl;
 
-import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.converter.BuyerConverter;
 import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
 import com.xingyun.training.user.application.facade.query.BuyerQueryFacade;
-import com.xingyun.training.user.client.domain.response.account.AccountResponse;
 import com.xingyun.training.user.client.domain.response.buyer.BuyerResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
-import com.xingyun.training.user.common.exception.BizException;
-import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import org.springframework.stereotype.Service;
 
@@ -40,8 +35,7 @@ public class BuyerQueryFacadeImpl implements BuyerQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<BuyerResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 AccountQueryFacadeImpl.page（实现后）
-        // 1. 调用已有能力，查询这一页账号
+        // 1. 调用已有能力，查询这一页买家
         PageResult<Buyer> result =
                 buyerDomainFacade.page(page, size, keyword, status);
         // 2. 将买家列表转换成响应列表

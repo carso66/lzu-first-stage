@@ -6,9 +6,7 @@ import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.query.AccountQueryFacade;
 import com.xingyun.training.user.client.domain.response.account.AccountResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
-import com.xingyun.training.user.common.exception.BizException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,7 +33,6 @@ public class AccountQueryFacadeImpl implements AccountQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<AccountResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 BuyerQueryFacadeImpl.page
             // 1. 调用已有能力，查询这一页账号
             PageResult<Account> result =
                     accountDomainFacade.page(page, size, keyword, status);

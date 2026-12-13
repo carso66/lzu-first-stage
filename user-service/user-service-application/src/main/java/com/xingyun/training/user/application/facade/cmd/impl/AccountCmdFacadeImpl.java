@@ -96,7 +96,6 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     /** 修改密码。 */
     @Override
     public void changePassword(Long accountId, ChangePasswordRequest request) {
-        // TODO 第一周作业：参考 AccountDomainFacade.changePassword
         // 获取项目已有的密码处理能力
         PasswordAbility passwordAbility = passwordAbilityProvider.getDefault();
 
@@ -112,8 +111,6 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     /** 修改状态。 */
     @Override
     public void updateStatus(Long accountId, Integer status) {
-
-        // TODO 第一周作业：UserStatusEnum.from + AccountDomainFacade.updateStatus
         // 将数字状态转换成枚举
         UserStatusEnum userStatus = UserStatusEnum.from(status);
         // 空状态不允许提交

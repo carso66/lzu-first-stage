@@ -1,7 +1,7 @@
 # 【技术方案】第一阶段训练 用户服务 V1.1（W1 学习实践）
 
 > 对应需求：[PRD V1.1](PRD.md)；作业入口：[README](../README.md)。
-> 本文按第一周基础作业要求补全。沿用现有项目结构和买家样板，以逐行文字说明调用流程；完成代码后补充测试结果。
+> 本文按第一周基础作业要求补全。沿用现有项目结构和买家样板，以逐行文字说明调用流程；实现与测试记录见第 8.7、10 节。
 
 ## 文档变更日志
 
@@ -9,6 +9,7 @@
 |---|---|---|---|
 | 2026-11-28 | 1.0.0 | 训练项目组 | 初始化 |
 | 2026-12-10 | 1.1.0 | 郭子杰 | 补全第一周文字调用流程和待实现项；对照现有枚举整理错误码，列出基础测试与验收 |
+| 2026-12-13 | 1.1.1 | 郭子杰 | 完成 W1 实现；补店铺名搜索、账号不存在的 404 映射、分层测试及 HTTP/事务回滚验收 |
 
 ## 1. 术语
 
@@ -126,7 +127,7 @@
 - Facade 是统一入口，Cmd 编排写操作，Query 编排读操作，DomainFacade 衔接 Repository。
 - 正常结果统一封装 ApiResponse，手机号脱敏，不返回密码或哈希；异常响应及业务错误码见 §9。
 - 账号改密、启停只允许本人操作；当前 Token 中 userId 等于 accountId，不等于 buyerId/sellerId。
-- 请求结束清理登录上下文。以下待补流程在开发后验证，错误码使用现有枚举。
+- 请求结束清理登录上下文。以下流程沿用现有分层，错误码使用现有枚举。
 
 买家/卖家注册的共同业务流程：
 
@@ -419,9 +420,9 @@
 - 详情查询回填 AccountInfo，分页批量回填账号信息；关键字与状态组合筛选。
 - 本地使用默认 local 配置和 H2，先完成用户服务作业。
 
-### 8.7 待补实现清单（7 个实现类、21 个方法）
+### 8.7 已完成实现清单（7 个实现类、21 个方法）
 
-| 实现类 | 待补方法 | 基本实现方式 |
+| 实现类 | 已完成方法 | 基本实现方式 |
 |---|---|---|
 | AccountCmdFacadeImpl | changePassword、updateStatus | 复用 AccountDomainFacade 的改密、启停能力，使用已有密码能力和状态枚举 |
 | AccountQueryFacadeImpl | page | 查询账号分页，转换列表并保留分页信息 |
@@ -431,7 +432,7 @@
 | SellerCmdFacadeImpl | register、update、updateStatus | 参考 BuyerCmdFacadeImpl；注册同事务创建 SELLER 账号和档案，复用领域规则修改资料 |
 | SellerQueryFacadeImpl | detail、page | 查询卖家详情或分页，通过 SellerConverter 转换响应 |
 
-getByAccountId/findByAccountId 是内部方法，不增加 HTTP 接口。每项完成后补相应测试。
+getByAccountId/findByAccountId 是内部方法，不增加 HTTP 接口。对应分层测试与自动化验收见第 10 节。
 
 ## 9. 错误码
 
@@ -516,7 +517,34 @@ mvn -f user-service/pom.xml clean test
 
 内存库没有账号时，先注册一个买家用于登录准备。使用实际返回的accountId/buyerId/sellerId，并为不同注册准备不同账号和手机号。
 
-当前为测试计划，结果待代码实现后填写；保存测试摘要和关键接口结果即可。
+测试结果和实际验证范围见下节。接口验收使用随机端口上的真实 HTTP 请求，无需先手动启动 8081 服务。
+
+### 10.4 实现说明与验证范围（2026-12-13）
+
+执行命令：在仓库根目录运行 `mvn -o -B -ntp -f user-service/pom.xml test`（本机使用 Maven 安装目录中的 mvn.cmd）。
+
+结果：BUILD SUCCESS；27 个测试类、100 个测试用例，失败 0、错误 0、跳过 0。
+
+| 模块 | 用例数 | 结果 |
+|---|---:|---|
+| common | 4 | 通过 |
+| domain | 9 | 通过 |
+| application | 53 | 通过 |
+| infrastructure | 22 | 通过 |
+| infrastructure-port | 2 | 通过 |
+| server | 10 | 通过 |
+
+- 卖家分页条件为 (姓名 LIKE 关键字 OR 手机号 LIKE 关键字 OR 店铺名 LIKE 关键字) AND 状态；保留 id 倒序和分页信息。
+- ACCOUNT_NOT_FOUND 使用现有业务码 1013，HTTP 状态补齐为 404；本人操作限制继续使用原有业务码及 HTTP 400，不扩展权限体系。
+- AccountCmdFacadeImplTest、AccountDomainFacadeImplTest 验证改密能力调用、旧密码错误不写库、状态转换和不存在记录。
+- AccountQueryFacadeImplTest、BuyerQueryFacadeImplTest、SellerQueryFacadeImplTest 验证详情/分页转换、手机号脱敏、空页及分页元信息。
+- SellerRepositoryImplTest 验证查询、新增回填、局部修改、无变化不更新、启停和不存在记录。
+- SellerDomainFacadeImplTest 验证创建、两种查询、资料修改、启停、单条及批量账号信息回填。
+- SellerCmdFacadeImplTest、SellerConverterTest、SellerPOConverterTest、SellerDomainServiceTest 验证注册角色与密码 hash、账号冲突、资料修改、状态、字段转换和脱敏。
+- Week1AcceptanceTest 通过 HTTP 验证登录、账号/买家/卖家详情、三个分页接口、卖家修改及启停、账号改密及启停、重复注册、无效 Token、非法状态和不存在记录。
+- SellerRegistrationRollbackTest 在独立 H2 库中增加临时约束，制造卖家写入失败，确认账号和卖家均无新增残留；解除故障后相同账号可重新注册。测试期间预期出现一次 HTTP 500 和数据库约束异常日志。
+- 保留教学项目的 Token 规则：禁用账号后禁止再次登录，已经签发的 Token 在到期前仍可用；卖家档案启停与账号启停分别处理。
+- 验证方式为自动化 HTTP 请求；Swagger/curl 可按第 10.3 节另行演示。行/分支覆盖率本次未测量。
 
 ## 11. 发布与回滚
 
@@ -547,6 +575,8 @@ mvn -f user-service/pom.xml clean test
     └── user-service-server       启动类 + bootstrap.yml、bootstrap-local.yml、bootstrap-dev.yml + schema.sql
 
 ## 14. 第一周作业边界
+
+以下保留原始作业要求；本次实现状态见第 8.7 节，验证记录见第 10 节。
 
 - 已给：账号 + 买家的全部接口定义；登录、短信验证码（`infrastructure-port` 外部调用降级示例）、注册买家、修改/启停买家（`Consumer` 局部更新）、账号与买家详情查询（`GET /api/accounts/{accountId}`、`GET /api/buyers/{buyerId}`）的实现示例；`SellerDomainService`、`SellerController`、`SellerFacadeImpl`；JWT、BCrypt、token 拦截器。
 - 待补：
