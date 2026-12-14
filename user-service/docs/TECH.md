@@ -133,6 +133,47 @@
       → TokenAbility.parse → UserContextHolder
       → AccountQueryFacade.detail(accountId) → AccountRepository.findById
 
+### 6.4 启停（账号/买家/卖家）
+
+> 账号/买家/卖家共用同一调用链；账号额外校验“只能操作本人账号”。各层对 `null` 状态做兜底，统一返回 `STATUS_INVALID`。
+
+```mermaid
+sequenceDiagram
+    actor Client as 调用方
+    participant Ctrl as XxxController
+    participant Facade as XxxFacadeImpl
+    participant Cmd as XxxCmdFacadeImpl
+    participant Domain as XxxDomainFacadeImpl
+    participant Repo as XxxRepositoryImpl
+
+    Client->>Ctrl: PUT /api/{xxx}/{id}/status
+    Note over Ctrl: @Valid 校验 status 非空 → 400
+    Ctrl->>Facade: updateStatus(id, request)
+    Facade->>Cmd: updateStatus(id, request.status)
+    Cmd->>Cmd: UserStatusEnum.from(status)
+    alt status 为 null 或非法值
+        Cmd-->>Ctrl: BizException(STATUS_INVALID)
+        Ctrl-->>Client: 400 状态值非法
+    else status 合法（ENABLED / DISABLED）
+        Cmd->>Domain: updateStatus(id, userStatus)
+        Note over Domain: null 兜底校验 → STATUS_INVALID
+        Domain->>Repo: findById(id)（更新前判存在）
+        alt 记录不存在
+            Repo-->>Domain: Optional.empty()
+            Domain-->>Ctrl: BizException(*_NOT_FOUND)
+            Ctrl-->>Client: 404 资源不存在
+        else 记录存在
+            Domain->>Repo: updateStatus(id, userStatus)
+            Note over Repo: null 兜底校验 → STATUS_INVALID
+            Repo-->>Domain: 更新成功
+            Domain-->>Cmd: void
+            Cmd-->>Facade: void
+            Facade-->>Ctrl: ApiResponse.success
+            Ctrl-->>Client: 200
+        end
+    end
+```
+
 ## 7. 接口设计
 
 ### 账号
@@ -299,23 +340,52 @@ flowchart TD
 sequenceDiagram
     actor Client as 调用方
     participant Ctrl as SellerController
+    participant Facade as SellerFacadeImpl
     participant Cmd as SellerCmdFacadeImpl
     participant Acc as AccountDomainFacade
+    participant AccRepo as AccountRepository
     participant Sell as SellerDomainFacade
+    participant SellRepo as SellerRepository
 
     Client->>Ctrl: POST /api/sellers/register
     Note over Ctrl: @Valid 校验失败直接 400
-    Ctrl->>Cmd: register(request)
-    Note over Cmd: @Transactional（§8.3）：account + seller 同事务
+    Ctrl->>Facade: register(request)
+    Facade->>Cmd: register(request)
+    Note over Cmd,SellRepo: @Transactional 本地事务边界（§8.3）：account + seller 同事务
     Cmd->>Acc: getByAccount(account)
+    Acc->>AccRepo: findByAccount(account)
+    AccRepo-->>Acc: Optional<Account>
+    Acc-->>Cmd: Account / null
     alt 账号已存在
-        Cmd-->>Client: BizException(ACCOUNT_EXISTS) → 409
+        Cmd-->>Ctrl: BizException(ACCOUNT_EXISTS)
+        Ctrl-->>Client: GlobalExceptionHandler 返回 409
     else 账号可用
         Cmd->>Acc: create(account)  // role=SELLER，password=BCrypt
-        Acc-->>Cmd: savedAccount（含自增 id）
-        Cmd->>Sell: create(SellerDomainService.create(savedAccount, ...))
-        Sell-->>Cmd: savedSeller
-        Cmd-->>Client: 200 SellerResponse（手机号脱敏）
+        Acc->>AccRepo: save(account)
+        alt account / phone 唯一索引冲突
+            AccRepo-->>Acc: DuplicateKeyException
+            Acc-->>Cmd: DuplicateKeyException
+            Note over Cmd,SellRepo: 本地事务回滚，account 与 seller 均无记录
+            Cmd-->>Ctrl: 异常透传
+            Ctrl-->>Client: GlobalExceptionHandler 返回 409（账号或手机号已存在）
+        else 账号写入成功
+            AccRepo-->>Acc: savedAccount（含自增 id）
+            Acc-->>Cmd: savedAccount
+            Cmd->>Sell: create(SellerDomainService.create(savedAccount, ...))
+            Sell->>SellRepo: save(seller)
+            alt 卖家写入成功
+                SellRepo-->>Sell: savedSeller
+                Sell-->>Cmd: savedSeller
+                Cmd-->>Ctrl: SellerResponse（手机号脱敏）
+                Ctrl-->>Client: 200 ApiResponse
+            else 卖家写入抛出 RuntimeException
+                SellRepo-->>Sell: RuntimeException
+                Note over Cmd,SellRepo: 触发本地事务回滚，account 与 seller 均无记录
+                Sell-->>Cmd: RuntimeException
+                Cmd-->>Ctrl: 异常透传
+                Ctrl-->>Client: GlobalExceptionHandler 返回 500
+            end
+        end
     end
 ```
 
@@ -326,7 +396,7 @@ sequenceDiagram
 | 聚合复用 | `Seller` = `SellerInfo` + 复用同一份 `AccountInfo`，`seller` 表不冗余账号字段 | §4.1 |
 | 账号回填 | 详情 `getById` 单条回填；分页 `enrichList` + `accountRepository.findByIds` 一次性批量回填，避免 N+1 | §4.1 |
 | 局部更新 | `update` 走 `Repository.update(id, Consumer)`，深拷贝 before/after 后逐字段比较，只 `UPDATE` 变化字段，无变化不落库 | §14 |
-| 状态校验 | `UserStatusEnum.from` 非法值抛 `STATUS_INVALID`；`updateStatus` 先 `getById` 判存在 | §9 |
+| 状态校验 | `UserStatusEnum.from` 非法值抛 `STATUS_INVALID`；`updateStatus` 各层先做 null 兜底，再 `getById` 判存在 | §9 |
 | 分页查询 | `LIKE name/phone/shop_name` + `status` 等值 + `ORDER BY id DESC` | §7 |
 | 索引理由 | `uk_seller_account(account_id)` 保证 1:1 且可按账号查；`status` 不建单列索引（区分度低、回表成本高） | §5 |
 | 对象转换 | `SellerConverter` / `SellerPOConverter` 静态 `INSTANCE`，`@AfterMapping` 负责手机号脱敏与 `status` 枚举转 code | §13 |
@@ -338,8 +408,8 @@ sequenceDiagram
 |---|---|---|
 | Converter | `SellerPOConverterTest` | PO ↔ Domain 双向、null 分支 |
 | DomainService | `SellerDomainServiceTest` | 默认启用并复用 `AccountInfo`、只改非空字段、禁用抛 `SELLER_DISABLED` |
-| Repository | `SellerRepositoryImplTest` | 只写变化字段、无变化不更新、不存在抛 `SELLER_NOT_FOUND`、带 id 新增被拒 |
-| Facade 编排 | `SellerCmdFacadeImplTest`（6 例）、`SellerDomainFacadeImplTest`（2 例） | 注册顺序、账号已存在、卖家失败传递、局部更新、状态校验、分页批量回填 |
+| Repository | `SellerRepositoryImplTest` | 只写变化字段、无变化不更新、不存在抛 `SELLER_NOT_FOUND`、`updateStatus` 只改状态且 null 拒绝、带 id 新增被拒 |
+| Facade 编排 | `SellerCmdFacadeImplTest`（7 例）、`SellerDomainFacadeImplTest`（4 例） | 注册顺序、账号已存在、卖家失败传递、局部更新、状态校验（含 null）、分页批量回填 |
 | 集成 | `SellerRegisterRollbackIntegrationTest` | 卖家写入失败时账号表无残留 |
 
 通用四层策略、断言红线与运行命令见 §10；当前全量 `mvn -f user-service/pom.xml test` 为 BUILD SUCCESS。

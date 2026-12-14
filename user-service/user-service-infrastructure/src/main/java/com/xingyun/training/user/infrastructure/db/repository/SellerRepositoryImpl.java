@@ -147,6 +147,9 @@ public class SellerRepositoryImpl implements SellerRepository {
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
+        if (status == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
         SellerPO po = new SellerPO();
         po.setId(id);
         po.setStatus(status.getCode());
