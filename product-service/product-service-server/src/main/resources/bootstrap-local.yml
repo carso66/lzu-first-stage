@@ -1,0 +1,37 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: ${LOCAL_NACOS_DISCOVERY_ENABLED:false}
+        server-addr: ${LOCAL_NACOS_SERVER_ADDR:127.0.0.1:8848}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        group: LZU_LOCAL
+        ip: 127.0.0.1
+  datasource:
+    url: ${LOCAL_H2_URL:jdbc:h2:mem:mall_product;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
+    driver-class-name: org.h2.Driver
+    username: sa
+  sql:
+    init:
+      # 只初始化内存数据库。独立 H2 的表由本地部署脚本初始化。
+      mode: embedded
+      schema-locations: classpath:schema.sql
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+app:
+  jwt:
+    secret: ${LOCAL_JWT_SECRET:training-user-service-secret-key-32bytes!!}
+    expire-minutes: 120
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

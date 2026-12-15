@@ -1,0 +1,10 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        server-addr: ${NACOS_SERVER_ADDR}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:LZU_DEV}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
