@@ -10,7 +10,13 @@
     </parent>
     <artifactId>product-service-infrastructure-port</artifactId>
     <dependencies>
-        <dependency><groupId>com.xingyun.training</groupId><artifactId>product-service-application</artifactId></dependency>
-        <dependency><groupId>com.xingyun.training</groupId><artifactId>product-service-infrastructure</artifactId></dependency>
+        <dependency>
+            <groupId>com.xingyun.training</groupId>
+            <artifactId>product-service-application</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.xingyun.training</groupId>
+            <artifactId>product-service-infrastructure</artifactId>
+        </dependency>
     </dependencies>
 </project>

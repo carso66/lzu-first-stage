@@ -9,7 +9,6 @@
         <version>1.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>user-service-server</artifactId>
-
     <dependencies>
         <dependency>
             <groupId>com.xingyun.training</groupId>
@@ -59,7 +58,6 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-
     <build>
         <plugins>
             <plugin>

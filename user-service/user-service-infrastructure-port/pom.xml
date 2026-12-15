@@ -9,7 +9,6 @@
         <version>1.0.0-SNAPSHOT</version>
     </parent>
     <artifactId>user-service-infrastructure-port</artifactId>
-
     <dependencies>
         <dependency>
             <groupId>com.xingyun.training</groupId>
