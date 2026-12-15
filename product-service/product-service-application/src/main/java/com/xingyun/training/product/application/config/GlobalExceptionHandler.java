@@ -1,8 +1,9 @@
 package com.xingyun.training.product.application.config;
 
-import com.xingyun.training.product.common.api.ApiResponse;
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.domain.response.ApiResponse;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.common.util.ResponseUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -12,10 +13,10 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * <p> @description Web/异常配置。
+ * <p> @description 统一异常处理：BizException 按错误码映射 HTTP 状态，唯一索引冲突统一转 409。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
 @Slf4j
 @RestControllerAdvice
@@ -24,35 +25,36 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BizException.class)
     public ResponseEntity<ApiResponse<Void>> handleBiz(BizException e) {
         return ResponseEntity.status(toStatus(e.getCode()))
-                .body(ApiResponse.error(e.getCode(), e.getMessage()));
+                .body(ResponseUtil.error(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicate(DuplicateKeyException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(ErrorCode.CONFLICT.getCode(), "数据已存在"));
+                .body(ResponseUtil.error(ProductServiceErrorCode.CONFLICT));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .findFirst().map(err -> err.getField() + " " + err.getDefaultMessage()).orElse("参数错误");
-        return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.PARAM_ERROR.getCode(), message));
+        return ResponseEntity.badRequest()
+                .body(ResponseUtil.error(ProductServiceErrorCode.PARAM_ERROR.getCode(), message));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleOther(Exception e) {
         log.error("unexpected error", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(ErrorCode.INTERNAL_ERROR.getCode(), "系统异常"));
+                .body(ResponseUtil.error(ProductServiceErrorCode.INTERNAL_ERROR));
     }
 
     private HttpStatus toStatus(int code) {
         return switch (code) {
             case 401 -> HttpStatus.UNAUTHORIZED;
-            case 403 -> HttpStatus.FORBIDDEN;
+            case 403, 4301 -> HttpStatus.FORBIDDEN;
             case 404, 4001, 4101, 4201 -> HttpStatus.NOT_FOUND;
-            case 409, 4002, 4202 -> HttpStatus.CONFLICT;
+            case 409, 4002, 4003, 4005, 4202 -> HttpStatus.CONFLICT;
             case 500 -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.BAD_REQUEST;
         };
