@@ -29,7 +29,7 @@
 | 1 | 领域模型与错误码（含 Price/Stock 值对象、枚举、ServiceErrorCode；已吸收 D10–D13 四项讲师纠偏） | ✅ 已完成 2026-12-15 | `compile` SUCCESS；域测试 15/15 绿 | `75c3e65` |
 | 2 | client 对外契约冻结 | ✅ 已完成 2026-12-15 | 14 个 @PostMapping；11 Request / 5 Response；测试 16/16 绿 | `51d331d` |
 | 3 | 应用编排接口（Cmd/Query） | ✅ 已完成 2026-12-15 | 6 个接口（3 Cmd + 3 Query），签名按 D21 用 Request/Response | `28f4412` |
-| 4 | 领域门面与领域服务签名 | ⏸ 待开工 | 见 7.4 | |
+| 4 | 领域门面与领域服务签名 | ✅ 已完成 2026-12-15 | 3 个 DomainFacade + 3 个静态 DomainService（方法体留第 9 步） | 待提交 |
 | 5 | 仓储契约与数据表（含唯一索引） | ⏸ 待开工 | 见 7.5 | |
 | 6 | 跨服务能力接口 UserAbility | ⏸ 待开工 | 见 7.6 | |
 | G1 | 契约评审门禁（S2 评审点） | ⏸ 待开工 | 见第 8 节 | |
@@ -41,7 +41,7 @@
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 4 步（DomainFacade 接口 + 静态 DomainService 方法签名）**。第 1–3 步与 D15 已完成；契约已按 TECH.md §7 冻结。
+**下一步：第 5 步（仓储契约与数据表：Repository/PO/空 Mapper/schema 唯一索引）**。第 1–4 步与 D15 已完成。
 
 ---
 
