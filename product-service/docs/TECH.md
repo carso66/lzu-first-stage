@@ -568,5 +568,5 @@ product-service
 - **待补（本周边界）**：
   - 1–6 步定义：`Price`/`Stock` 值对象、枚举与错误码、契约按 §7 重写（查询转 POST、属性池、绑定覆盖保存）、Cmd/Query/DomainFacade、Repository/PO/空 Mapper、`UserAbility`。
   - 7–11 步实现：Converter、RepositoryImpl（含 `Consumer` 局部更新与条件更新）、`UserProxy` + Token 透传、DomainFacade/Service、Cmd/Query、3 个 Controller、四层单测 + 10 线程并发测试。
-  - 打包 `user-service-client` 并在 `infrastructure-port` 引用；Nacos 双服务联调。
+  - 打包 `user-service-client` 并在 `infrastructure-port` 引用；Nacos 双服务联调；启动类需 `@EnableFeignClients(basePackages = "com.xingyun.training.user.client.facade")`，server 需引入 `spring-cloud-starter-loadbalancer`（否则启动报 `No Feign Client for loadBalancing defined`）。
 - **验收**：`mvn -f product-service/pom.xml clean test` 全绿；Swagger 可完成「建类目树 → 建属性 → 批量挂载属性 → 发布商品 → 上架 → 查 SKU → 扣库存成功/不足」；并发 10 抢 1 只成功 1 次。

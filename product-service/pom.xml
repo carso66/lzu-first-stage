@@ -120,6 +120,12 @@
                 <artifactId>product-service-infrastructure-port</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <!-- 跨服务契约包：由 user-service 构建后 install 到本地仓库，仅允许 infrastructure-port 引用 -->
+            <dependency>
+                <groupId>com.xingyun.training</groupId>
+                <artifactId>user-service-client</artifactId>
+                <version>1.0.0-SNAPSHOT</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
     <build>

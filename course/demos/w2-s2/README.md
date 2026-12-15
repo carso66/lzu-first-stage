@@ -34,14 +34,14 @@
 | 6 | 跨服务能力接口 UserAbility | ✅ 已完成 2026-12-15 | `UserAbility` + `SellerInfo`，domain 零 Feign 零 HTTP | 待提交 |
 | G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
 | 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | 待提交 |
-| 8 | Feign 能力实现 + Token 透传 + 单测 | ⏸ 待开工 | 见 7.8 | |
-| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ⏸ 待开工 | 见第 8 节 | |
+| 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | 待提交 |
+| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅；双服务 401/403/503 待第 11 步 HTTP 入口就绪后补 | — |
 | 9 | 领域门面/服务实现 + 单测 | ⏸ 待开工 | 见 7.9 | |
 | 10 | Cmd/Query 实现 + Mockito 单测 | ⏸ 待开工 | 见 7.10 | |
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 8 步（Feign 能力实现 + Token 透传 + 单测）**。第 1–7 步与 G1 已完成。
+**下一步：第 9 步（DomainFacade / DomainService 实现 + 单测）**。第 1–8 步、G1 已完成，G2 剩端到端联调。
 
 ---
 
@@ -57,7 +57,7 @@
 | Maven | 系统默认 `mvn` 是 **3.3.9（2015）不可用**；用 `/opt/homebrew/bin/mvn`（3.10.2） |
 | 本地仓库 | `/Users/carso/documents/carso/mvnRepo`（约 12G，关键依赖已在，可离线编译） |
 | 离线编译基线 | `JAVA_HOME=...openjdk@21 /opt/homebrew/bin/mvn -o -B -f product-service/pom.xml -DskipTests compile` → BUILD SUCCESS |
-| `user-service-client` 是否已安装 | **否**。`mvnRepo/com/xingyun/training/user-service-client/1.0.0-SNAPSHOT/` 只有 12/2 的 `*.lastUpdated` 失败记录，无 jar |
+| `user-service-client` 是否已安装 | **是（2026-12-16）**。`mvn -pl user-service-client -am install` 成功，本地仓库已有 `user-service-client-1.0.0-SNAPSHOT.jar`（此前只有 12/2 的失败记录） |
 | 本机 Nacos / H2 | 当前均未运行；`bash tools/local-infra.sh start` 可拉起（Nacos 2.5.5 + H2 TCP 9092） |
 | `test-lz` 环境 | `bootstrap-test-lz.yml` 的 `server-addr` 是 **k8s 集群内域名** `nacos.lanzhou-test-mid.svc.cluster.local:8848`（namespace `test`，group `DEFAULT_GROUP`）→ 课堂笔记本**连不上** |
 | 端口 | user 8081 / product 8082 / pay 8083 |
@@ -138,6 +138,8 @@
 | D22 | `SellerInfo` 放在哪 | **商品聚合的值对象**：`domain/aggregate/product/valueobject/SellerInfo.java`，`UserAbility` 引用它；不在 ability 包里临时定义 | 讲师纠偏 | 已定 |
 | D23 | 索引怎么定 | **按各 Repository 的实际查询条件逐条反推**，只保留有查询支撑的索引；唯一索引左前缀可承担等值查询，不再重复建；删除 3 个冗余/无支撑索引（`idx_category_parent`、`idx_sku_product`、`idx_category_attribute_attr`），最终 5 个非主键索引 | 讲师纠偏 + TECH §5.6 | 已定 |
 | D24 | 条件更新怎么写 | **禁止 `setSql` 手写 SQL 片段**，统一用 `LambdaUpdateWrapper#setDecrBy / set` 表达式，列名由方法引用解析 | 讲师纠偏（未知风险高） | 已定 |
+| D26 | Feign 适配层职责划分 | `UserProxy` 只做「调用外部契约 + 响应归一 + 翻译成 SellerInfo」，`UserAbilityImpl` 只做「启用状态业务判定」；Token 透传由 `FeignAuthInterceptor` 统一处理，业务代码不碰 Header | 规范 §四.2 + §三.1 | 已定 |
+| D27 | 依赖边界怎么验证 | 离线环境 **不用 `dependency:tree`**（插件未缓存会失败，`grep -c` 会静默返回 0 造成假绿）；改用「pom 声明数 + 源码包名引用数 + port 编译通过」三件套 | 本次踩坑 | 已定 |
 | D25 | 聚合子集合怎么加载 + 怎么装配 | **不把子集合查询抽象成独立方法**：`findById(id, withAttributes)` / `findAll(withAttributes)` 开关控制；**装配放在转换器**（`CategoryPOConverter.toDomain(po, relations)` / `toDomainList(pos, relations)`，先按 categoryId 分组一次），仓储只查不装；未加载时 `attributes` 必须是非 null 空集合（`@AfterMapping` 兜底）；`findAttributes` 已删除，写操作保留 `saveAttributes` / `removeAttributes` | 讲师纠偏 | 已定 |
 
 ---
@@ -329,11 +331,24 @@ CREATE INDEX idx_product_category_status ON product(category_id, status);
 | `infrastructure-port/.../rpc/user/UserProxy` | `@FeignClient` 复用对方 `SellerFacade`（**不要**自己写一套 HTTP） |
 | `infrastructure-port/.../rpc/user/UserRpcConverter` | 把对方的 `ApiResponse` 映射为自己的结果；**禁止**把外部 `ApiResponse` 泄漏到 client/application 层 |
 | `infrastructure-port/.../rpc/user/UserAbilityImpl` | 校验 `code!=0` 与 `status!=1` → 抛 `SELLER_UNAVAILABLE` |
-| `infrastructure-port/.../config/FeignConfig` | `RequestInterceptor` 从 `RequestContextHolder` 取 `Authorization`，**空值不写 header** |
+| `infrastructure-port/.../config/FeignAuthInterceptor` | `RequestInterceptor` 从 `RequestContextHolder` 取 `Authorization`，**空值不写 header**；无请求上下文（定时任务/测试）直接跳过 |
+| `server/pom.xml` | 补 `spring-cloud-starter-loadbalancer`，否则启动报 `No Feign Client for loadBalancing defined` |
 | `server` 启动类 | `@EnableFeignClients(basePackages = "com.xingyun.training.user.client.facade")` |
 | 单测 | `UserAbilityImplTest` 三例：正常 / 禁用 / 不存在（Mockito） |
 
-**DoD**：`$MVN -f product-service/pom.xml -pl product-service-domain dependency:tree | grep -c user-service-client` 结果为 **0**。
+**DoD（离线可执行，不依赖 `dependency:tree` 插件）**：
+
+```bash
+# 声明层：domain / client 的 pom 不得出现依赖
+grep -c 'user-service-client' product-service/product-service-domain/pom.xml   # 0
+grep -c 'user-service-client' product-service/product-service-client/pom.xml   # 0
+# 代码层：domain / client 源码不得出现上游包名
+grep -rc 'com\.xingyun\.training\.user' product-service/product-service-domain/src/main | awk -F: '{s+=$2} END {print s+0}'  # 0
+# 正向：port 声明且能编译
+grep -c 'user-service-client' product-service/product-service-infrastructure-port/pom.xml  # 1
+```
+
+> 注意：`mvn dependency:tree` 在离线模式下会因插件未缓存而失败，此时 `grep -c` 会静默返回 0 —— **用“命令是否成功”和“计数是否为 0”必须分开判断**，否则会得到假绿。
 
 ### 7.9 第 9 步：领域门面/服务实现 + 单测
 
@@ -407,8 +422,10 @@ $MVN -o -B -f product-service/pom.xml -pl product-service-client -am -DskipTests
 $MVN -o -B -f user-service/pom.xml -pl user-service-client -am install -DskipTests
 ls /Users/carso/documents/carso/mvnRepo/com/xingyun/training/user-service-client/1.0.0-SNAPSHOT/
 
-# 2) 依赖边界断言：domain 不得看到 user-service-client（输出应为 0）
-$MVN -o -B -f product-service/pom.xml -pl product-service-domain dependency:tree | grep -c user-service-client
+# 2) 依赖边界断言（离线可用；dependency:tree 插件离线会失败，不能用）
+grep -c 'user-service-client' product-service/product-service-domain/pom.xml        # 0
+grep -rc 'com.xingyun.training.user' product-service/product-service-domain/src/main | awk -F: '{s+=$2} END {print s+0}'  # 0
+grep -c 'user-service-client' product-service/product-service-infrastructure-port/pom.xml  # 1
 
 # 3) 起 Nacos + H2（本机）
 bash tools/local-infra.sh start
