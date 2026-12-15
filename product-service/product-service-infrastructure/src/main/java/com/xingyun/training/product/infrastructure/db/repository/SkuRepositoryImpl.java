@@ -1,9 +1,9 @@
 package com.xingyun.training.product.infrastructure.db.repository;
 
-import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.xingyun.training.product.common.enums.category.CommonStatusEnum;
-import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
+import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
 import com.xingyun.training.product.infrastructure.db.converter.SkuPOConverter;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
@@ -12,7 +12,8 @@ import org.springframework.stereotype.Repository;
 import java.util.Optional;
 
 /**
- * <p> @description SKU 仓储实现：扣库存用条件更新（影响行数判定），不先查后改。
+ * <p> @description SKU 仓储实现：扣库存用条件更新（影响行数判定），不先查后改；
+ * <p> 自减通过 LambdaUpdateWrapper#setDecrBy 表达，禁止手写 SQL 片段。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -42,12 +43,12 @@ public class SkuRepositoryImpl implements SkuRepository {
      */
     @Override
     public boolean deductStock(Long skuId, int quantity) {
-        UpdateWrapper<SkuPO> wrapper = new UpdateWrapper<>();
-        wrapper.setSql("stock = stock - {0}", quantity)
-                .set("updated_at", System.currentTimeMillis())
-                .eq("id", skuId)
-                .ge("stock", quantity)
-                .eq("status", ON_SALE_CODE);
+        LambdaUpdateWrapper<SkuPO> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.setDecrBy(SkuPO::getStock, quantity)
+                .set(SkuPO::getUpdatedAt, System.currentTimeMillis())
+                .eq(SkuPO::getId, skuId)
+                .ge(SkuPO::getStock, quantity)
+                .eq(SkuPO::getStatus, ON_SALE_CODE);
         return skuMapper.update(null, wrapper) > 0;
     }
 }

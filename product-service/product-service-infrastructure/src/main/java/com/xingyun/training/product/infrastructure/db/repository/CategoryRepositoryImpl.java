@@ -16,17 +16,18 @@ import com.xingyun.training.product.infrastructure.db.mapper.CategoryAttributeMa
 import com.xingyun.training.product.infrastructure.db.mapper.CategoryMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * <p> @description 类目仓储实现：类目与「类目-属性关系」同属一个聚合，由本类统一读写（D20）。
+ * <p> @description 类目仓储实现：类目与「类目-属性关系」同属一个聚合，由本类统一读写（D20）；
+ * <p> 关系是否需要加载由 withAttributes 决定，加载时用 1 次 IN 查询，避免逐条查询（N+1）。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -46,23 +47,44 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     }
 
     /**
-     * 按 id 查询类目（不加载属性关系）。
+     * 按 id 查询类目，按需加载属性关系。
      */
     @Override
-    public Optional<Category> findById(Long id) {
-        return Optional.ofNullable(categoryMapper.selectById(id)).map(CategoryPOConverter.INSTANCE::toDomain);
+    public Optional<Category> findById(Long id, boolean withAttributes) {
+        CategoryPO po = categoryMapper.selectById(id);
+        if (po == null) {
+            return Optional.empty();
+        }
+        Category category = CategoryPOConverter.INSTANCE.toDomain(po);
+        if (withAttributes) {
+            category.setAttributes(new ArrayList<>(listAttributes(id)));
+        }
+        return Optional.of(category);
     }
 
     /**
-     * 查询全部有效类目，按 sort、id 升序（树组装用，固定 1 次 SQL）。
+     * 查询全部有效类目；需要时用 1 次 IN 查询批量回填属性关系。
      */
     @Override
-    public List<Category> findAll() {
+    public List<Category> findAll(boolean withAttributes) {
         List<CategoryPO> rows = categoryMapper.selectList(new LambdaQueryWrapper<CategoryPO>()
                 .eq(CategoryPO::getStatus, ENABLED_CODE)
                 .orderByAsc(CategoryPO::getSort)
                 .orderByAsc(CategoryPO::getId));
-        return rows.stream().map(CategoryPOConverter.INSTANCE::toDomain).toList();
+        List<Category> categories = new ArrayList<>(rows.size());
+        for (CategoryPO row : rows) {
+            categories.add(CategoryPOConverter.INSTANCE.toDomain(row));
+        }
+        if (!withAttributes || categories.isEmpty()) {
+            return categories;
+        }
+        List<Long> ids = categories.stream().map(Category::getId).toList();
+        Map<Long, List<CategoryAttribute>> grouped = listAttributes(ids).stream()
+                .collect(Collectors.groupingBy(CategoryAttribute::getCategoryId));
+        for (Category category : categories) {
+            category.setAttributes(new ArrayList<>(grouped.getOrDefault(category.getId(), List.of())));
+        }
+        return categories;
     }
 
     /**
@@ -91,7 +113,8 @@ public class CategoryRepositoryImpl implements CategoryRepository {
      */
     @Override
     public void update(Long id, Consumer<Category> consumer) {
-        Category before = findById(id).orElseThrow(() -> new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND));
+        Category before = findById(id, false)
+                .orElseThrow(() -> new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND));
         Category after = CategoryPOConverter.INSTANCE.toDomain(CategoryPOConverter.INSTANCE.toPO(before));
         consumer.accept(after);
         CategoryPO po = new CategoryPO();
@@ -139,18 +162,6 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     }
 
     /**
-     * 查询类目已挂载的属性关系。
-     */
-    @Override
-    public List<CategoryAttribute> findAttributes(Long categoryId) {
-        List<CategoryAttributePO> rows = categoryAttributeMapper.selectList(
-                new LambdaQueryWrapper<CategoryAttributePO>()
-                        .eq(CategoryAttributePO::getCategoryId, categoryId)
-                        .orderByAsc(CategoryAttributePO::getSort));
-        return rows.stream().map(CategoryAttributePOConverter.INSTANCE::toDomain).toList();
-    }
-
-    /**
      * 批量新增或更新属性关系；已存在的按 attributeId 更新必填与排序，不重复插入。
      */
     @Override
@@ -163,7 +174,7 @@ public class CategoryRepositoryImpl implements CategoryRepository {
                         new LambdaQueryWrapper<CategoryAttributePO>()
                                 .eq(CategoryAttributePO::getCategoryId, categoryId))
                 .stream()
-                .collect(Collectors.toMap(CategoryAttributePO::getAttributeId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(CategoryAttributePO::getAttributeId, item -> item, (a, b) -> a));
         long now = System.currentTimeMillis();
         for (CategoryAttribute attribute : attributes) {
             CategoryAttributePO po = CategoryAttributePOConverter.INSTANCE.toPO(attribute);
@@ -196,5 +207,30 @@ public class CategoryRepositoryImpl implements CategoryRepository {
         categoryAttributeMapper.delete(new LambdaQueryWrapper<CategoryAttributePO>()
                 .eq(CategoryAttributePO::getCategoryId, categoryId)
                 .in(CategoryAttributePO::getAttributeId, attributeIds));
+    }
+
+    /**
+     * 按类目 id 查询属性关系（单个或多个类目共用）。
+     */
+    private List<CategoryAttribute> listAttributes(Long categoryId) {
+        return listAttributes(List.of(categoryId));
+    }
+
+    /**
+     * 按类目 id 集合批量查询属性关系，固定 1 次 IN 查询。
+     */
+    private List<CategoryAttribute> listAttributes(Collection<Long> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            return List.of();
+        }
+        List<CategoryAttributePO> rows = categoryAttributeMapper.selectList(
+                new LambdaQueryWrapper<CategoryAttributePO>()
+                        .in(CategoryAttributePO::getCategoryId, categoryIds)
+                        .orderByAsc(CategoryAttributePO::getSort));
+        List<CategoryAttribute> attributes = new ArrayList<>(rows.size());
+        for (CategoryAttributePO row : rows) {
+            attributes.add(CategoryAttributePOConverter.INSTANCE.toDomain(row));
+        }
+        return attributes;
     }
 }

@@ -147,7 +147,7 @@ flowchart TD
 | created_at / updated_at | bigint | 时间 |
 | version | int | 版本号 |
 
-索引：`uk_category_attribute(category_id, attribute_id)`（左前缀覆盖 `findAttributes` / `removeAttributes`；本期无反查接口，不建 `attribute_id` 索引）。
+索引：`uk_category_attribute(category_id, attribute_id)`（左前缀覆盖 `findById(withAttributes=true)` / `removeAttributes`；本期无反查接口，不建 `attribute_id` 索引）。
 
 ### product
 
@@ -188,7 +188,7 @@ flowchart TD
 |---|---|---|---|
 | `CategoryRepository.findById` | `id = ?` | 主键 | 已有 |
 | `CategoryRepository.existsSiblingName` | `parent_id = ? AND name = ?` | `uk_category_parent_name` | 唯一索引直接命中 |
-| `CategoryRepository.findAttributes` / `removeAttributes` | `category_id = ?` | `uk_category_attribute` 左前缀 | 复用，不另建 |
+| `CategoryRepository.findById(id, withAttributes=true)` / `removeAttributes` | `category_id = ?` | `uk_category_attribute` 左前缀 | 复用，不另建 |
 | `CategoryRepository.findAll` | `status = 1 ORDER BY sort, id` | 无 | 类目表量级小（教学版 < 100 行），全表扫描优于维护索引；若要优化是 `(status, sort)`，列入选修 |
 | `AttributeTemplateRepository.existsName` | `name = ?` | `uk_attribute_name` | 复用 |
 | `AttributeTemplateRepository.findByIds` | `id IN (...)` | 主键 | 已有 |
@@ -441,6 +441,7 @@ sequenceDiagram
 ### 8.7 条件更新防超卖
 
 - 标准 SQL：`UPDATE sku SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ? AND status = 1`；
+- **不使用手写 SQL 片段**：条件更新用 `LambdaUpdateWrapper.setDecrBy(SkuPO::getStock, qty).set(SkuPO::getUpdatedAt, now).eq(...).ge(...).eq(...)` 表达，列名由方法引用解析，杜绝字符串拼接（D24）；
 - 影响行数为 0 时，先判 SKU 是否存在区分 4201 / 4202，禁止静默返回 false；
 - 不使用 `SELECT ... FOR UPDATE`（教学版并发量下条件更新足够，且避免长事务锁等待）。
 

@@ -26,8 +26,11 @@ public interface CategoryDomainFacade {
 
     /**
      * 按 id 查询类目，不存在抛 CATEGORY_NOT_FOUND。
+     *
+     * @param id             类目 id
+     * @param withAttributes 是否同时加载属性关系（未加载时 attributes 为空集合）
      */
-    Category getById(Long id);
+    Category getById(Long id, boolean withAttributes);
 
     /**
      * 查询全部有效类目（树组装用，不加载属性关系）。
@@ -38,9 +41,4 @@ public interface CategoryDomainFacade {
      * 覆盖保存类目属性关系：请求集合即最终集合，差集即解绑。
      */
     void overwriteAttributes(Long categoryId, List<CategoryAttribute> attributes);
-
-    /**
-     * 查询类目已挂载的属性关系（只含 attributeId 与关系字段）。
-     */
-    List<CategoryAttribute> listAttributes(Long categoryId);
 }

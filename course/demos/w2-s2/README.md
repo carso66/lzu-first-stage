@@ -137,6 +137,8 @@
 | D21 | Cmd/Query 门面签名用 Request/Response 还是 Domain | 按样板与规范 §三.2「Client / Facade / Cmd & Query 对外签名」：**Cmd/Query 直接用 client 的 Request / Response**；只有 DomainFacade 及其以下用 Domain。Request→Domain 的转换在 `*CmdFacadeImpl` 内用 `*RequestConverter` 完成 | 样板 `SellerCmdFacade` + 规范 §三.2 | 已定（修正 7.3 旧说法） |
 | D22 | `SellerInfo` 放在哪 | **商品聚合的值对象**：`domain/aggregate/product/valueobject/SellerInfo.java`，`UserAbility` 引用它；不在 ability 包里临时定义 | 讲师纠偏 | 已定 |
 | D23 | 索引怎么定 | **按各 Repository 的实际查询条件逐条反推**，只保留有查询支撑的索引；唯一索引左前缀可承担等值查询，不再重复建；删除 3 个冗余/无支撑索引（`idx_category_parent`、`idx_sku_product`、`idx_category_attribute_attr`），最终 5 个非主键索引 | 讲师纠偏 + TECH §5.6 | 已定 |
+| D24 | 条件更新怎么写 | **禁止 `setSql` 手写 SQL 片段**，统一用 `LambdaUpdateWrapper#setDecrBy / set` 表达式，列名由方法引用解析 | 讲师纠偏（未知风险高） | 已定 |
+| D25 | 聚合子集合怎么加载 | **不把子集合查询抽象成独立方法**；`findById(id, withAttributes)` / `findAll(withAttributes)` 用开关控制，未加载时 `attributes` 必须是非 null 的空集合（转换器 `@AfterMapping` 兜底）；`findAttributes` 已删除，写操作仍保留 `saveAttributes` / `removeAttributes` | 讲师纠偏 | 已定 |
 
 ---
 
@@ -309,12 +311,12 @@ CREATE INDEX idx_product_category_status ON product(category_id, status);
 |---|---|
 | `infrastructure/db/converter/{Category,AttributeTemplate,Product,Sku}POConverter` | `@Mapper(builder=@Builder(disableBuilder=true))` + 静态 `INSTANCE`；`attributes/options` 的 JSON 转换写 `default`/`@AfterMapping`，**禁** `java(...)` |
 | `infrastructure/db/repository/{Category,AttributeTemplate,Product,Sku}RepositoryImpl` | 构造器注入 Mapper；`save` 回填自增主键；`update(id, consumer)` 走差异局部更新 |
-| `SkuRepositoryImpl.deductStock` | MyBatis-Plus `UpdateWrapper.setSql("stock = stock - {0}", qty).ge("stock", qty).eq("status", 1)` → 返回影响行数 > 0，**保持 Mapper 空接口** |
-| 注意（D12 影响） | 属性侧需两个仓储：`AttributeTemplateRepository`（属性池 CRUD）+ `CategoryAttributeRepository`（按 `categoryId` 查绑定、按属性查其绑定类目） |
+| `SkuRepositoryImpl.deductStock` | **表达式更新**：`LambdaUpdateWrapper.setDecrBy(SkuPO::getStock, qty).set(SkuPO::getUpdatedAt, now).eq(...).ge(SkuPO::getStock, qty).eq(SkuPO::getStatus, 1)` → 影响行数 > 0；**禁用 setSql 手写 SQL 片段**（D24），Mapper 保持空接口 |
+| 注意（D12/D25 影响） | 属性侧**只开一个仓储** `AttributeTemplateRepository`（属性池 CRUD）；类目-属性关系读写并入 `CategoryRepository`，通过 `findById(id, withAttributes)` / `findAll(withAttributes)` 开关加载，**不单独开关系仓储、不单独开关系查询方法** |
 | 单测 | 5 个 Converter 单测（覆盖 null 与序列化分支）+ RepositoryImpl Mockito 单测（校验只 set 变化字段、扣库存影响行数判定） |
 | 契约微调（第 7 步执行中） | `SkuRepository` 去掉 `saveAll`：同一聚合不能有两条写路径，SKU 写入统一并入 `ProductRepository.save`（同事务），`SkuRepository` 只留 `findById` + `deductStock` |
 
-**DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新 SQL 中数量参数化（`{0}`），不拼字符串。
+**DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新用 `LambdaUpdateWrapper` 表达式（D24），**全仓不出现 `setSql`**；聚合子集合通过查询开关加载且永不为 null（D25）。
 
 ### 7.8 第 8 步：Feign 能力实现 + Token 透传
 
@@ -524,7 +526,7 @@ git log --oneline main..HEAD   # 11 个 step commit 即顺序证据
 5. **两个 `ApiResponse` 不是同一个类**（`…user.common.domain.response.ApiResponse` vs `…product.common.domain.response.ApiResponse`）：`UserProxy` 必须显式映射，禁止直接向上返回。
 6. **Token 透传**：`RequestInterceptor` 从 `RequestContextHolder` 取 `Authorization`，空值不写 header；product 的 `WebMvcConfig` 拦 `/api/**` 与 `/internal/**`，所以 W3 的 pay 调它也要带 token。
 7. **Nacos 双环境**：课堂用本机（group `LZU_LOCAL`，`LOCAL_NACOS_DISCOVERY_ENABLED=true`）；`test-lz` 是**发布到测试环境**用的（集群内 DNS，namespace `test`，group `DEFAULT_GROUP`）。product 需补一份 `bootstrap-test-lz.yml`，Data ID 改 `product-service.yml`。
-8. **条件更新**：`UPDATE sku SET stock = stock - ? WHERE id = ? AND stock >= ? AND status = 1`；影响行数 0 时必须**先判存在性**区分 4201 / 4202，禁止静默 `return false`。
+8. **条件更新**：`UPDATE sku SET stock = stock - ? WHERE id = ? AND stock >= ? AND status = 1`；**用 `LambdaUpdateWrapper#setDecrBy` 表达、不拼 SQL 字符串**（D24）；影响行数 0 时必须**先判存在性**区分 4201 / 4202，禁止静默 `return false`。
 
 ---
 

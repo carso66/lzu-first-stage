@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -143,7 +144,7 @@ class CategoryRepositoryImplTest {
     }
 
     @Test
-    void findByIdMapsDomain() {
+    void findByIdWithoutAttributesKeepsEmptyList() {
         // Arrange
         CategoryPO po = new CategoryPO();
         po.setId(1L);
@@ -151,10 +152,60 @@ class CategoryRepositoryImplTest {
         when(categoryMapper.selectById(1L)).thenReturn(po);
 
         // Act
-        Category category = repository.findById(1L).orElseThrow();
+        Category category = repository.findById(1L, false).orElseThrow();
 
         // Assert
         assertEquals("服装", category.getName());
+        assertNotNull(category.getAttributes());
+        assertTrue(category.getAttributes().isEmpty());
+        verify(categoryAttributeMapper, never()).selectList(any());
+    }
+
+    @Test
+    void findByIdWithAttributesLoadsRelations() {
+        // Arrange
+        CategoryPO po = new CategoryPO();
+        po.setId(1L);
+        po.setName("T恤");
+        when(categoryMapper.selectById(1L)).thenReturn(po);
+        CategoryAttributePO relation = new CategoryAttributePO();
+        relation.setCategoryId(1L);
+        relation.setAttributeId(9L);
+        relation.setRequiredFlag(1);
+        when(categoryAttributeMapper.selectList(any())).thenReturn(List.of(relation));
+
+        // Act
+        Category category = repository.findById(1L, true).orElseThrow();
+
+        // Assert
+        assertEquals(1, category.getAttributes().size());
+        assertEquals(9L, category.getAttributes().get(0).getAttributeId());
+        assertEquals(Boolean.TRUE, category.getAttributes().get(0).getRequired());
+    }
+
+    @Test
+    void findAllWithAttributesBatchesRelations() {
+        // Arrange
+        CategoryPO first = new CategoryPO();
+        first.setId(1L);
+        first.setName("服装");
+        CategoryPO second = new CategoryPO();
+        second.setId(2L);
+        second.setName("上衣");
+        when(categoryMapper.selectList(any())).thenReturn(List.of(first, second));
+        CategoryAttributePO relation = new CategoryAttributePO();
+        relation.setCategoryId(2L);
+        relation.setAttributeId(9L);
+        when(categoryAttributeMapper.selectList(any())).thenReturn(List.of(relation));
+
+        // Act
+        List<Category> categories = repository.findAll(true);
+
+        // Assert
+        assertEquals(2, categories.size());
+        assertTrue(categories.get(0).getAttributes().isEmpty());
+        assertEquals(1, categories.get(1).getAttributes().size());
+        verify(categoryAttributeMapper).selectList(any());
     }
 
     @Test

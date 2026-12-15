@@ -1,8 +1,12 @@
 package com.xingyun.training.product.infrastructure.db.repository;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -25,6 +29,14 @@ class SkuRepositoryImplTest {
 
     private final SkuMapper skuMapper = mock(SkuMapper.class);
     private final SkuRepositoryImpl repository = new SkuRepositoryImpl(skuMapper);
+
+    /**
+     * Lambda 更新表达式依赖 MyBatis-Plus 的字段缓存，纯单测环境需要手动初始化一次。
+     */
+    @BeforeAll
+    static void initTableInfoCache() {
+        TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), SkuPO.class);
+    }
 
     @Test
     void deductStockReturnsTrueWhenOneRowUpdated() {
