@@ -30,7 +30,7 @@
 | 2 | client 对外契约冻结 | ✅ 已完成 2026-12-15 | 14 个 @PostMapping；11 Request / 5 Response；测试 16/16 绿 | `51d331d` |
 | 3 | 应用编排接口（Cmd/Query） | ✅ 已完成 2026-12-15 | 6 个接口（3 Cmd + 3 Query），签名按 D21 用 Request/Response | `28f4412` |
 | 4 | 领域门面与领域服务签名 | ✅ 已完成 2026-12-15 | 3 个 DomainFacade + 3 个静态 DomainService（方法体留第 9 步） | 待提交 |
-| 5 | 仓储契约与数据表（含唯一索引） | ⏸ 待开工 | 见 7.5 | |
+| 5 | 仓储契约与数据表（含唯一索引） | ✅ 已完成 2026-12-15 | 4 个 Repository、5 PO、5 空 Mapper、schema 5 表 4 唯一索引 | 待提交 |
 | 6 | 跨服务能力接口 UserAbility | ⏸ 待开工 | 见 7.6 | |
 | G1 | 契约评审门禁（S2 评审点） | ⏸ 待开工 | 见第 8 节 | |
 | 7 | 仓储实现 + Converter + 单测 | ⏸ 待开工 | 见 7.7 | |
@@ -41,7 +41,7 @@
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 5 步（仓储契约与数据表：Repository/PO/空 Mapper/schema 唯一索引）**。第 1–4 步与 D15 已完成。
+**下一步：第 6 步（跨服务能力接口 UserAbility）**。第 1–5 步与 D15 已完成。
 
 ---
 
@@ -280,7 +280,9 @@ CREATE INDEX idx_category_attribute_attr ON category_attribute(attribute_id);
 CREATE UNIQUE INDEX uk_sku_product_spec ON sku(product_id, spec);
 ```
 
-> D12 生效后表结构变化：`attribute_template` 拆为 **`attribute`**（属性池：`name/options/sku_dimension`）+ **`category_attribute`**（关系：`category_id/attribute_id/required_flag/sort`）。第 5 步按此建表，不要沿用旧 `attribute_template`。
+> D12 生效后表结构变化：`attribute_template` 拆为 **`attribute`**（属性池：`name/options/sku_dimension`）+ **`category_attribute`**（关系：`category_id/attribute_id/required_flag/sort`）。
+>
+> **已用 H2 实库验证（2026-12-15）**：建表成功 5 张（`category` / `attribute` / `category_attribute` / `product` / `sku`），唯一索引 4 个（`uk_category_parent_name`、`uk_attribute_name`、`uk_category_attribute`、`uk_sku_product_spec`）；重复插入同级同名类目返回 `23505`，证明「先查一次 + 唯一索引兜底 → 409」链路成立。
 
 **DoD**：唯一索引存在 → `DuplicateKeyException` → `GlobalExceptionHandler` → 409，形成「先查一次 + 唯一索引兜底」闭环。
 
