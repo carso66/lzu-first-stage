@@ -151,7 +151,8 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     }
 
     /**
-     * 批量新增或更新属性关系；已存在的按 attributeId 更新必填与排序，不重复插入。
+     * 批量新增或更新属性关系；已存在的按 attributeId 更新必填与排序，不重复插入；
+     * <p> 落库后必须把主键与审计字段回填到领域对象，保证调用方拿到的关系对象字段完整。
      */
     @Override
     public void saveAttributes(List<CategoryAttribute> attributes) {
@@ -171,6 +172,11 @@ public class CategoryRepositoryImpl implements CategoryRepository {
                 po.setUpdatedAt(now);
                 po.setVersion(BaseEntity.INITIAL_VERSION);
                 categoryAttributeMapper.insert(po);
+                attribute.setId(po.getId());
+                attribute.setCategoryId(categoryId);
+                attribute.setCreatedAt(now);
+                attribute.setUpdatedAt(now);
+                attribute.setVersion(po.getVersion());
             } else {
                 CategoryAttributePO update = new CategoryAttributePO();
                 update.setId(before.getId());
@@ -178,6 +184,11 @@ public class CategoryRepositoryImpl implements CategoryRepository {
                 update.setSort(po.getSort());
                 update.setUpdatedAt(now);
                 categoryAttributeMapper.updateById(update);
+                attribute.setId(before.getId());
+                attribute.setCategoryId(categoryId);
+                attribute.setCreatedAt(before.getCreatedAt());
+                attribute.setUpdatedAt(now);
+                attribute.setVersion(before.getVersion());
             }
         }
     }

@@ -316,7 +316,7 @@ CREATE INDEX idx_product_category_status ON product(category_id, status);
 | 单测 | 5 个 Converter 单测（覆盖 null 与序列化分支）+ RepositoryImpl Mockito 单测（校验只 set 变化字段、扣库存影响行数判定） |
 | 契约微调（第 7 步执行中） | `SkuRepository` 去掉 `saveAll`：同一聚合不能有两条写路径，SKU 写入统一并入 `ProductRepository.save`（同事务），`SkuRepository` 只留 `findById` + `deductStock` |
 
-**DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新用 `LambdaUpdateWrapper` 表达式（D24），**全仓不出现 `setSql`**；聚合子集合通过查询开关加载且永不为 null（D25）。
+**DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新用 `LambdaUpdateWrapper` 表达式（D24），**全仓不出现 `setSql`**；聚合子集合通过查询开关加载且永不为 null（D25）；**落库后必须把主键与审计字段回填到领域对象**（`save` / `saveAttributes` 一律回填，禁止只写 PO——本次 `saveAttributes` 就漏过一处，靠字段级断言才暴露）。
 
 ### 7.8 第 8 步：Feign 能力实现 + Token 透传
 

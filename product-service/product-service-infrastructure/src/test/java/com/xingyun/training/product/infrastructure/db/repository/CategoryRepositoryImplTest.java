@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -239,5 +240,61 @@ class CategoryRepositoryImplTest {
 
         // Assert
         assertEquals(true, exists);
+    }
+    @Test
+    void saveAttributesBackfillsInsertedRelation() {
+        // Arrange
+        when(categoryAttributeMapper.selectList(any())).thenReturn(List.of());
+        doAnswer(invocation -> {
+            CategoryAttributePO po = invocation.getArgument(0);
+            po.setId(55L);
+            return 1;
+        }).when(categoryAttributeMapper).insert(any(CategoryAttributePO.class));
+        CategoryAttribute attribute = new CategoryAttribute();
+        attribute.setCategoryId(2L);
+        attribute.setAttributeId(9L);
+        attribute.setRequired(Boolean.TRUE);
+        attribute.setSort(1);
+
+        // Act
+        repository.saveAttributes(List.of(attribute));
+
+        // Assert：落库后领域对象必须拿回主键与审计字段，其余字段不受影响
+        assertEquals(55L, attribute.getId());
+        assertEquals(2L, attribute.getCategoryId());
+        assertEquals(9L, attribute.getAttributeId());
+        assertEquals(Boolean.TRUE, attribute.getRequired());
+        assertEquals(1, attribute.getSort());
+        assertNotNull(attribute.getCreatedAt());
+        assertNotNull(attribute.getUpdatedAt());
+        assertEquals(0, attribute.getVersion());
+    }
+
+    @Test
+    void saveAttributesBackfillsUpdatedRelation() {
+        // Arrange
+        CategoryAttributePO existing = new CategoryAttributePO();
+        existing.setId(77L);
+        existing.setCategoryId(2L);
+        existing.setAttributeId(9L);
+        existing.setCreatedAt(1000L);
+        existing.setVersion(5);
+        when(categoryAttributeMapper.selectList(any())).thenReturn(List.of(existing));
+        CategoryAttribute attribute = new CategoryAttribute();
+        attribute.setCategoryId(2L);
+        attribute.setAttributeId(9L);
+        attribute.setRequired(Boolean.FALSE);
+        attribute.setSort(3);
+
+        // Act
+        repository.saveAttributes(List.of(attribute));
+
+        // Assert
+        assertEquals(77L, attribute.getId());
+        assertEquals(1000L, attribute.getCreatedAt());
+        assertNotNull(attribute.getUpdatedAt());
+        assertEquals(5, attribute.getVersion());
+        assertEquals(Boolean.FALSE, attribute.getRequired());
+        assertEquals(3, attribute.getSort());
     }
 }
