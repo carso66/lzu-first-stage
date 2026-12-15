@@ -1,10 +1,10 @@
-package com.xingyun.training.product.domain.ability.user;
+package com.xingyun.training.product.domain.aggregate.product.valueobject;
 
 import lombok.Data;
 
 /**
- * <p> @description 卖家信息值对象（防腐层返回物）：只保留商品域判断所需的最小字段，
- * <p> 禁止把 user-service 的 SellerResponse / DTO 直接透传进领域。
+ * <p> @description 卖家信息值对象：商品聚合在发布校验时使用的「卖家快照」领域视图；
+ * <p> 由 UserAbility 跨服务取回，禁止把 user-service 的 SellerResponse / DTO 透传进领域。
  *
  * @author : 训练项目组
  * @date : 2026-12-16

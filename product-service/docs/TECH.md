@@ -77,7 +77,7 @@ flowchart TD
 |---|---|---|---|
 | 类目 → 属性（一个类目多个属性） | 关系实体 `CategoryAttribute`，只存 `attributeId` + `required` + `sort` | 类目聚合内 `category/entity/` | 「类目需要哪些属性、各自是否必填」是**类目的配置**，写操作只改类目聚合 |
 | 属性定义 | 独立聚合根 `AttributeTemplate` | 属性聚合 | 独立生命周期，可被 N 个类目复用；**不反向持有类目** |
-| 属性 → 类目（反查被哪些类目使用） | 不建模型，走 `CategoryAttributeRepository.findByAttributeId()` | 查询 | 避免双向引用与双写 |
+| 属性 → 类目（反查被哪些类目使用） | 不建模型，走仓储查询方法（本期未落地，因此也不建 `attribute_id` 索引） | 查询 | 避免双向引用与双写 |
 | 为什么不用 `AccountInfo` 式共享实体 | 属性不是类目的一部分 | — | 共享实体只适用于「同一份数据被多个聚合共同拥有」 |
 
 **必填性放在哪个对象上（三选一）**
@@ -120,7 +120,7 @@ flowchart TD
 | created_at / updated_at | bigint | 毫秒时间戳 |
 | version | int | 版本号 |
 
-索引：`idx_category_parent(parent_id)`、`uk_category_parent_name(parent_id, name)`。
+索引：`uk_category_parent_name(parent_id, name)`（唯一索引同时承担同级重名校验与 `parent_id` 等值查询，不再重复建单列索引）。
 
 ### attribute（属性池）
 
@@ -133,7 +133,7 @@ flowchart TD
 | created_at / updated_at | bigint | 时间 |
 | version | int | 版本号 |
 
-索引：`uk_attribute_name(name)`。
+索引：`uk_attribute_name(name)`（`existsName` 命中；`list` 的 `LIKE '%kw%'` 为前置模糊，索引失效，故不额外建）。
 
 ### category_attribute（类目-属性关系）
 
@@ -147,7 +147,7 @@ flowchart TD
 | created_at / updated_at | bigint | 时间 |
 | version | int | 版本号 |
 
-索引：`uk_category_attribute(category_id, attribute_id)`、`idx_category_attribute_attr(attribute_id)`。
+索引：`uk_category_attribute(category_id, attribute_id)`（左前缀覆盖 `findAttributes` / `removeAttributes`；本期无反查接口，不建 `attribute_id` 索引）。
 
 ### product
 
@@ -161,7 +161,7 @@ flowchart TD
 | created_at / updated_at | bigint | 时间 |
 | version | int | 版本号 |
 
-索引：`idx_product_category_status(category_id, status)`。
+索引：`idx_product_category_status(category_id, status)`（分页固定按类目 + 状态过滤）；`status` 单列基数仅 3、`name` 为前置模糊，均不建。
 
 ### sku
 
@@ -176,9 +176,32 @@ flowchart TD
 | created_at / updated_at | bigint | 时间 |
 | version | int | 版本号 |
 
-索引：`idx_sku_product(product_id)`、`uk_sku_product_spec(product_id, spec)`。
+索引：`uk_sku_product_spec(product_id, spec)`（左前缀覆盖「按商品加载 SKU」，不再重复建 `idx_sku_product`）；`deductStock` 走主键定位，不需要 `(id, stock)`。
 
 > 条件更新 SQL 走 `WHERE id = ? AND stock >= ? AND status = 1`，`sku(id)` 主键索引即可满足。
+
+### 5.6 索引评审（按仓储查询条件逐条反推）
+
+> 原则：**索引跟着查询走，而不是跟着字段走**。唯一索引的左前缀可直接承担等值查询，因此不给同一列再建单列/复合索引。
+
+| 查询来源 | 条件 | 使用的索引 | 结论 |
+|---|---|---|---|
+| `CategoryRepository.findById` | `id = ?` | 主键 | 已有 |
+| `CategoryRepository.existsSiblingName` | `parent_id = ? AND name = ?` | `uk_category_parent_name` | 唯一索引直接命中 |
+| `CategoryRepository.findAttributes` / `removeAttributes` | `category_id = ?` | `uk_category_attribute` 左前缀 | 复用，不另建 |
+| `CategoryRepository.findAll` | `status = 1 ORDER BY sort, id` | 无 | 类目表量级小（教学版 < 100 行），全表扫描优于维护索引；若要优化是 `(status, sort)`，列入选修 |
+| `AttributeTemplateRepository.existsName` | `name = ?` | `uk_attribute_name` | 复用 |
+| `AttributeTemplateRepository.findByIds` | `id IN (...)` | 主键 | 已有 |
+| `AttributeTemplateRepository.list` | `name LIKE '%kw%'` | 无 | 前置 `%` 无法走索引，建了也不会被用 |
+| `ProductRepository.page` | `category_id = ? AND status = ?` | `idx_product_category_status` | 唯一真正需要单独建的复合索引 |
+| `ProductRepository.page`（只传 status） | `status = ?` | 无 | 基数只有 3，优化器通常放弃索引；回表成本高于全扫 |
+| `ProductRepository.page`（只传 keyword） | `name LIKE '%kw%'` | 无 | 同前置模糊 |
+| `SkuRepository.findById` / `deductStock` | `id = ?`（+ `stock >= ?`） | 主键 | 单行定位，不需要 `(id, stock)` |
+| 商品详情加载 SKU | `product_id = ?` | `uk_sku_product_spec` 左前缀 | 复用，不另建 `idx_sku_product` |
+
+**结论：全部表共 5 个非主键索引**（4 个唯一 + 1 个复合普通索引），比「每个查询字段都建」少了 3 个冗余索引（`idx_category_parent`、`idx_sku_product`、`idx_category_attribute_attr`）。
+
+---
 
 ## 6. 时序
 

@@ -135,6 +135,8 @@
 | D15 | 第 1 步代码与 D12 的差异 | ① 删除 `AttributeTemplate.bindings`；② `CategoryAttribute` 迁到 `category/entity/`；③ `Category` 增加 `List<CategoryAttribute> attributes`；④ `AttributeTemplateRepository.listByCategoryId` → `findByIds(Collection<Long>)` | 技术方案 §4.2 | ✅ 已执行 2026-12-15 |
 | D20 | 类目-属性关系是否单开仓储 | **不单开** `CategoryAttributeRepository`。§四.3「按聚合建仓储、出入参均为聚合根」，关系表的读写由 `CategoryRepository` 承担（实现里注入 `CategoryMapper` + `CategoryAttributeMapper` 两个空接口 Mapper） | 规范 §四.3 优先于 D15 ④ 的早期说法 | 已定 |
 | D21 | Cmd/Query 门面签名用 Request/Response 还是 Domain | 按样板与规范 §三.2「Client / Facade / Cmd & Query 对外签名」：**Cmd/Query 直接用 client 的 Request / Response**；只有 DomainFacade 及其以下用 Domain。Request→Domain 的转换在 `*CmdFacadeImpl` 内用 `*RequestConverter` 完成 | 样板 `SellerCmdFacade` + 规范 §三.2 | 已定（修正 7.3 旧说法） |
+| D22 | `SellerInfo` 放在哪 | **商品聚合的值对象**：`domain/aggregate/product/valueobject/SellerInfo.java`，`UserAbility` 引用它；不在 ability 包里临时定义 | 讲师纠偏 | 已定 |
+| D23 | 索引怎么定 | **按各 Repository 的实际查询条件逐条反推**，只保留有查询支撑的索引；唯一索引左前缀可承担等值查询，不再重复建；删除 3 个冗余/无支撑索引（`idx_category_parent`、`idx_sku_product`、`idx_category_attribute_attr`），最终 5 个非主键索引 | 讲师纠偏 + TECH §5.6 | 已定 |
 
 ---
 
@@ -270,19 +272,23 @@ $MVN -o -B -f product-service/pom.xml -pl product-service-domain -am test
 | `infrastructure/db/entity/*PO` | 4 张表 PO，字段与 DDL 一一对应，`createdAt/updatedAt` 用 `Long` |
 | `infrastructure/db/mapper/*Mapper` | **空接口** `extends BaseMapper<*PO>` |
 | `infrastructure/config/MybatisPlusConfig` | 照 user-service |
-| `server/src/main/resources/schema.sql` | 补 3 个唯一索引（见下）+ `sku.status` 默认 1 |
+| `server/src/main/resources/schema.sql` | 按 TECH §5.6 索引评审建 5 个非主键索引 + `sku.status` 默认 1 |
 
 ```sql
+-- 4 个唯一索引（同时承担唯一约束与左前缀等值查询）
 CREATE UNIQUE INDEX uk_category_parent_name ON category(parent_id, name);
 CREATE UNIQUE INDEX uk_attribute_name ON attribute(name);
 CREATE UNIQUE INDEX uk_category_attribute ON category_attribute(category_id, attribute_id);
-CREATE INDEX idx_category_attribute_attr ON category_attribute(attribute_id);
 CREATE UNIQUE INDEX uk_sku_product_spec ON sku(product_id, spec);
+-- 唯一真正需要单独建的复合索引
+CREATE INDEX idx_product_category_status ON product(category_id, status);
+-- 刻意不建：category(status,sort)（表小）、product.status（基数 3）、product.name/attribute.name（前置模糊）、
+--           category_attribute.attribute_id（本期无反查接口）、sku(product_id)（被唯一索引左前缀覆盖）
 ```
 
 > D12 生效后表结构变化：`attribute_template` 拆为 **`attribute`**（属性池：`name/options/sku_dimension`）+ **`category_attribute`**（关系：`category_id/attribute_id/required_flag/sort`）。
 >
-> **已用 H2 实库验证（2026-12-15）**：建表成功 5 张（`category` / `attribute` / `category_attribute` / `product` / `sku`），唯一索引 4 个（`uk_category_parent_name`、`uk_attribute_name`、`uk_category_attribute`、`uk_sku_product_spec`）；重复插入同级同名类目返回 `23505`，证明「先查一次 + 唯一索引兜底 → 409」链路成立。
+> **已用 H2 实库验证（2026-12-15）**：建表成功 5 张（`category` / `attribute` / `category_attribute` / `product` / `sku`）；非主键索引共 **5 个**（4 个 `uk_*` + `idx_product_category_status`），逐条判断见 TECH §5.6；重复插入同级同名类目返回 `23505`，证明「先查一次 + 唯一索引兜底 → 409」链路成立。
 
 **DoD**：唯一索引存在 → `DuplicateKeyException` → `GlobalExceptionHandler` → 409，形成「先查一次 + 唯一索引兜底」闭环。
 
@@ -386,7 +392,7 @@ $MVN -o -B -f product-service/pom.xml -pl product-service-client -am -DskipTests
 | ④ 分层对象未混用 | `grep -rl 'client.request\|client.response\|ResponseVO\|RequestVO\|class .*PO' domain/src/main` | 0 个文件 |
 | ⑤ 契约与 TECH §7 一致 | `grep -c '@PostMapping' ProductFacade.java` | 14 |
 | ⑥ `BizException` 只用枚举 | 代码审查（仅 `ProductServiceErrorCode` 构造） | 通过 |
-| ⑦ 唯一索引 | H2 实库 `information_schema.indexes` | 4 个 uk_* |
+| ⑦ 索引 | H2 实库 `information_schema.indexes` | 5 个非主键索引（4 uk + 1 复合），无冗余（TECH §5.6） |
 | ⑧ `UserAbility` 未引 Feign | `grep -rc 'FeignClient\|RestTemplate\|WebClient\|http://' domain/.../ability/user` | 0 |
 | 附：错误码数量 | `grep -c '^    [A-Z_]*(.*, "' ProductServiceErrorCode` | 21 |
 | 附：全量测试 | `mvn -o -B -f product-service/pom.xml test` | 16 绿 |
