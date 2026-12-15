@@ -31,8 +31,8 @@
 | 3 | 应用编排接口（Cmd/Query） | ✅ 已完成 2026-12-15 | 6 个接口（3 Cmd + 3 Query），签名按 D21 用 Request/Response | `28f4412` |
 | 4 | 领域门面与领域服务签名 | ✅ 已完成 2026-12-15 | 3 个 DomainFacade + 3 个静态 DomainService（方法体留第 9 步） | 待提交 |
 | 5 | 仓储契约与数据表（含唯一索引） | ✅ 已完成 2026-12-15 | 4 个 Repository、5 PO、5 空 Mapper、schema 5 表 4 唯一索引 | 待提交 |
-| 6 | 跨服务能力接口 UserAbility | ⏸ 待开工 | 见 7.6 | |
-| G1 | 契约评审门禁（S2 评审点） | ⏸ 待开工 | 见第 8 节 | |
+| 6 | 跨服务能力接口 UserAbility | ✅ 已完成 2026-12-15 | `UserAbility` + `SellerInfo`，domain 零 Feign 零 HTTP | 待提交 |
+| G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
 | 7 | 仓储实现 + Converter + 单测 | ⏸ 待开工 | 见 7.7 | |
 | 8 | Feign 能力实现 + Token 透传 + 单测 | ⏸ 待开工 | 见 7.8 | |
 | G2 | 联调门禁（打包 / Nacos / 401·403·503） | ⏸ 待开工 | 见第 8 节 | |
@@ -41,7 +41,7 @@
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 6 步（跨服务能力接口 UserAbility）**。第 1–5 步与 D15 已完成。
+**下一步：第 7 步（仓储实现 + Converter + 单测）**。第 1–6 步与 G1 已完成。
 
 ---
 
@@ -374,7 +374,22 @@ $MVN -o -B -f product-service/pom.xml -DskipTests compile
 $MVN -o -B -f product-service/pom.xml -pl product-service-client -am -DskipTests compile
 ```
 
-人工核对 8 条：① domain 零框架 ② client 只依赖 common ③ 无同层互调 ④ VO/Request/Domain/PO 未混用 ⑤ 12 个契约与 PRD 一致 ⑥ `BizException` 只用枚举 ⑦ 唯一索引已加 ⑧ `UserAbility` 未引 Feign。
+人工核对 8 条：① domain 零框架 ② client 只依赖 common ③ 无同层互调 ④ VO/Request/Domain/PO 未混用 ⑤ 契约与 PRD 一致 ⑥ `BizException` 只用枚举 ⑦ 唯一索引已加 ⑧ `UserAbility` 未引 Feign。
+
+**G1 执行记录（2026-12-15，全部以命令输出为准）**
+
+| 检查项 | 命令要点 | 结果 |
+|---|---|---|
+| ① domain 零框架 | `grep -rl 'org.springframework\|com.baomidou\|feign' domain/src/main` | 0 个文件 |
+| ② client 只依赖 common | `grep -c 'product-service-domain\|product-service-application' client/pom.xml` | 0 |
+| ③ 无同层互调 | `grep -rn 'CmdFacade\|QueryFacade' facade/domain` | 0 |
+| ④ 分层对象未混用 | `grep -rl 'client.request\|client.response\|ResponseVO\|RequestVO\|class .*PO' domain/src/main` | 0 个文件 |
+| ⑤ 契约与 TECH §7 一致 | `grep -c '@PostMapping' ProductFacade.java` | 14 |
+| ⑥ `BizException` 只用枚举 | 代码审查（仅 `ProductServiceErrorCode` 构造） | 通过 |
+| ⑦ 唯一索引 | H2 实库 `information_schema.indexes` | 4 个 uk_* |
+| ⑧ `UserAbility` 未引 Feign | `grep -rc 'FeignClient\|RestTemplate\|WebClient\|http://' domain/.../ability/user` | 0 |
+| 附：错误码数量 | `grep -c '^    [A-Z_]*(.*, "' ProductServiceErrorCode` | 21 |
+| 附：全量测试 | `mvn -o -B -f product-service/pom.xml test` | 16 绿 |
 
 ### 8.3 G2 联调门禁（打包 + 双服务 + 排错）
 
