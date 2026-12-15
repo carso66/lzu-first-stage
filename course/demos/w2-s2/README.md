@@ -33,7 +33,7 @@
 | 5 | 仓储契约与数据表（含唯一索引） | ✅ 已完成 2026-12-15 | 4 个 Repository、5 PO、5 空 Mapper、schema 5 表 4 唯一索引 | 待提交 |
 | 6 | 跨服务能力接口 UserAbility | ✅ 已完成 2026-12-15 | `UserAbility` + `SellerInfo`，domain 零 Feign 零 HTTP | 待提交 |
 | G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
-| 7 | 仓储实现 + Converter + 单测 | ⏸ 待开工 | 见 7.7 | |
+| 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | 待提交 |
 | 8 | Feign 能力实现 + Token 透传 + 单测 | ⏸ 待开工 | 见 7.8 | |
 | G2 | 联调门禁（打包 / Nacos / 401·403·503） | ⏸ 待开工 | 见第 8 节 | |
 | 9 | 领域门面/服务实现 + 单测 | ⏸ 待开工 | 见 7.9 | |
@@ -41,7 +41,7 @@
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 7 步（仓储实现 + Converter + 单测）**。第 1–6 步与 G1 已完成。
+**下一步：第 8 步（Feign 能力实现 + Token 透传 + 单测）**。第 1–7 步与 G1 已完成。
 
 ---
 
@@ -311,7 +311,8 @@ CREATE INDEX idx_product_category_status ON product(category_id, status);
 | `infrastructure/db/repository/{Category,AttributeTemplate,Product,Sku}RepositoryImpl` | 构造器注入 Mapper；`save` 回填自增主键；`update(id, consumer)` 走差异局部更新 |
 | `SkuRepositoryImpl.deductStock` | MyBatis-Plus `UpdateWrapper.setSql("stock = stock - {0}", qty).ge("stock", qty).eq("status", 1)` → 返回影响行数 > 0，**保持 Mapper 空接口** |
 | 注意（D12 影响） | 属性侧需两个仓储：`AttributeTemplateRepository`（属性池 CRUD）+ `CategoryAttributeRepository`（按 `categoryId` 查绑定、按属性查其绑定类目） |
-| 单测 | 4 个 Converter 单测（覆盖 null 与序列化分支）+ RepositoryImpl Mockito 单测（校验只 set 变化字段） |
+| 单测 | 5 个 Converter 单测（覆盖 null 与序列化分支）+ RepositoryImpl Mockito 单测（校验只 set 变化字段、扣库存影响行数判定） |
+| 契约微调（第 7 步执行中） | `SkuRepository` 去掉 `saveAll`：同一聚合不能有两条写路径，SKU 写入统一并入 `ProductRepository.save`（同事务），`SkuRepository` 只留 `findById` + `deductStock` |
 
 **DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新 SQL 中数量参数化（`{0}`），不拼字符串。
 
