@@ -86,6 +86,7 @@ class SellerCmdFacadeImplTest {
     void updateOnlyChangesProvidedProfileFieldsAndReturnsFreshResult() {
         Seller seller = new Seller();
         seller.setId(20L);
+        seller.getAccountInfo().setAccountId(10L);
         seller.getSellerInfo().setName("原姓名");
         seller.getSellerInfo().setPhone("13800000001");
         seller.getSellerInfo().setShopName("原店铺");
@@ -101,7 +102,25 @@ class SellerCmdFacadeImplTest {
         assertEquals("新店铺", response.getShopName());
         assertEquals("原姓名", response.getName());
         assertEquals("138****0001", response.getPhone());
-        verify(sellers).getById(20L);
+        verify(sellers, times(2)).getById(20L);
+        verify(accounts).updateProfile(10L, null, null);
+    }
+
+    @Test
+    void updateSynchronizesNameAndPhoneUsingAssociatedAccountId() {
+        // Arrange
+        Seller seller = new Seller();
+        seller.setId(20L);
+        seller.getAccountInfo().setAccountId(10L);
+        when(sellers.getById(20L)).thenReturn(seller);
+        UpdateSellerRequest request = new UpdateSellerRequest();
+        request.setName("新姓名");
+        request.setPhone("13900000001");
+        // Act
+        facade.update(20L, request);
+        // Assert
+        verify(sellers).update(eq(20L), any());
+        verify(accounts).updateProfile(10L, "新姓名", "13900000001");
     }
 
     @Test

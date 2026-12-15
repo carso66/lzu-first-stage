@@ -22,6 +22,9 @@ public interface AccountDomainFacade {
     /** 创建并持久化账号聚合。 */
     Account create(Account account);
 
+    /** 同步账号姓名、手机号；null 或空白表示不修改。 */
+    void updateProfile(Long id, String name, String phone);
+
     /** 修改账号启用状态。 */
     void updateStatus(Long id, UserStatusEnum status);
 

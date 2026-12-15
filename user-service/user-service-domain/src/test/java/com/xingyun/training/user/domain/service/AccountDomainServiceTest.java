@@ -8,6 +8,7 @@ import com.xingyun.training.user.domain.ability.AbilityConstants;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
@@ -22,6 +23,35 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * @date : 2026-11-28
  **/
 class AccountDomainServiceTest {
+
+    @Test
+    void updateProfileChangesNameAndPhoneWithoutChangingLoginInformation() {
+        // Arrange
+        Account account = account();
+        // Act
+        AccountDomainService.updateProfile(account, "李四", "13900000001");
+        // Assert
+        assertEquals("李四", account.getAccountInfo().getName());
+        assertEquals("13900000001", account.getAccountInfo().getPhone().getValue());
+        assertEquals("buyer01", account.getAccountInfo().getAccount());
+        assertEquals("hash:123456", account.getAccountInfo().getPassword().getHash());
+        assertEquals(UserStatusEnum.ENABLED, account.getAccountInfo().getStatus());
+        assertEquals(UserTypeEnum.BUYER, account.getAccountInfo().getRole());
+    }
+
+    @Test
+    void updateProfilePreservesNullAndBlankFields() {
+        // Arrange
+        Account account = account();
+        account.getAccountInfo().setName("张三");
+        account.getAccountInfo().setPhone(Phone.of("13800000001"));
+        // Act
+        AccountDomainService.updateProfile(account, null, " ");
+        AccountDomainService.updateProfile(account, " ", null);
+        // Assert
+        assertEquals("张三", account.getAccountInfo().getName());
+        assertEquals("13800000001", account.getAccountInfo().getPhone().getValue());
+    }
 
     /** 测试用密码能力实现 */
     private final PasswordAbility passwordAbility = new PasswordAbility() {

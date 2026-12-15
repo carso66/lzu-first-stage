@@ -9,11 +9,31 @@ import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
+import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** 改密要验证旧密码，成功后只保存新密码的 hash。 */
 class AccountDomainFacadeImplTest {
+
+    @Test
+    void updateProfileDelegatesPartialChangeToRepository() {
+        // Arrange
+        Account account = new Account();
+        account.getAccountInfo().setPassword(Password.of("unchanged-hash"));
+        doAnswer(call -> {
+            Consumer<Account> change = call.getArgument(1);
+            change.accept(account);
+            return null;
+        }).when(repository).update(eq(1L), any());
+        // Act
+        facade.updateProfile(1L, "新姓名", "13900000001");
+        // Assert
+        verify(repository).update(eq(1L), any());
+        assertEquals("新姓名", account.getAccountInfo().getName());
+        assertEquals("13900000001", account.getAccountInfo().getPhone().getValue());
+        assertEquals("unchanged-hash", account.getAccountInfo().getPassword().getHash());
+    }
     private final AccountRepository repository = mock(AccountRepository.class);
     private final PasswordAbility ability = mock(PasswordAbility.class);
     private final AccountDomainFacadeImpl facade = new AccountDomainFacadeImpl(repository);

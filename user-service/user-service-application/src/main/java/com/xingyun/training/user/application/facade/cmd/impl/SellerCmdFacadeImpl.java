@@ -66,9 +66,12 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
         return SellerConverter.INSTANCE.toResponse(savedSeller);
     }
 
-    /** 修改资料。 */
+    /** 同一事务修改卖家资料，并同步关联账号的姓名、手机号。 */
     @Override
+    @Transactional
     public SellerResponse update(Long sellerId, UpdateSellerRequest request) {
+        Seller before = sellerDomainFacade.getById(sellerId);
+        Long accountId = before.getAccountInfo().getAccountId();
         // 把修改资料的动作交给领域门面
         sellerDomainFacade.update(sellerId, seller ->
                 SellerDomainService.updateProfile(
@@ -78,6 +81,8 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
                         request.getShopName()
                 )
         );
+
+        accountDomainFacade.updateProfile(accountId, request.getName(), request.getPhone());
 
         // 更新后重新查询，转换为响应对象返回
         Seller seller = sellerDomainFacade.getById(sellerId);

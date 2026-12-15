@@ -10,6 +10,7 @@
 | 2026-11-28 | 1.0.0 | 训练项目组 | 初始化 |
 | 2026-12-10 | 1.1.0 | 郭子杰 | 补全第一周文字调用流程和待实现项；对照现有枚举整理错误码，列出基础测试与验收 |
 | 2026-12-13 | 1.1.1 | 郭子杰 | 完成 W1 实现；补店铺名搜索、账号不存在的 404 映射、分层测试及 HTTP/事务回滚验收 |
+| 2026-12-14 | 1.1.2 | 郭子杰 | 买卖家修改姓名、手机号时同事务同步账号资料；验证部分更新及手机号冲突回滚 |
 
 ## 1. 术语
 
@@ -263,15 +264,21 @@
 
     Client（Bearer Token）→ BuyerFacade.update
       → BuyerCmdFacade.update
+        → BuyerDomainFacade.getById，取得关联 accountId
         → BuyerDomainFacade.update
           → BuyerRepository.update(id, consumer)
             → 读取档案，应用 BuyerDomainService.updateProfile 规则
             → 仅保存变化字段
+        → AccountDomainFacade.updateProfile(accountId, name, phone)
+          → AccountRepository.update + AccountDomainService.updateProfile
+          → 仅同步传入的非空白姓名、手机号
         → BuyerDomainFacade.getById 重新查询
         → BuyerConverter.toResponse
       ← BuyerResponse（最新脱敏资料）
 
 可修改姓名、手机号、合作状态；非法合作状态返回 400。目标不存在返回 404，规则校验失败不写入；省略字段保留原值，无变化不执行更新。
+
+BuyerCmdFacade.update 使用 @Transactional，将买家修改和账号资料同步放在同一事务中。账号手机号唯一索引冲突时返回 409，买家与账号的本次修改一起回滚；合作状态仅保存在买家档案。
 
 ### 6.12 买家启停
 
@@ -327,15 +334,21 @@
 
     Client（Bearer Token）→ SellerFacade.update
       → SellerCmdFacade.update
+        → SellerDomainFacade.getById，取得关联 accountId
         → SellerDomainFacade.update
           → SellerRepository.update(id, consumer)
             → 读取档案，应用 SellerDomainService.updateProfile 规则
             → 仅保存变化字段
+        → AccountDomainFacade.updateProfile(accountId, name, phone)
+          → AccountRepository.update + AccountDomainService.updateProfile
+          → 仅同步传入的非空白姓名、手机号
         → SellerDomainFacade.getById 重新查询
         → SellerConverter.toResponse
       ← SellerResponse（最新脱敏资料）
 
 可修改姓名、手机号、店铺名称。目标不存在返回 404，规则校验失败不写入；省略字段保留原值，无变化不执行更新。
+
+SellerCmdFacade.update 使用 @Transactional，同步账号姓名、手机号；店铺名称只保存在卖家档案。账号手机号冲突时返回 409，账号与卖家的本次修改一起回滚。
 
 ### 6.17 卖家启停
 
@@ -397,6 +410,7 @@
 ### 8.3 事务
 
 - 注册买家/卖家：Account 与 Buyer/Seller 同一事务；用 @Transactional。
+- 修改买家/卖家资料：档案与账号姓名、手机号同一事务更新；异常传播出事务边界，两表修改一起回滚。
 - 账号已存在先查一次，DB 唯一索引兜底。
 - 不做分布式事务；本服务只有一个库。
 - 注册失败时异常须传播出事务边界；通过真实数据库集成测试验证两表回滚。
@@ -417,6 +431,7 @@
 
 - 参考已有 Account/Buyer 实现补齐 Seller，沿用现有 Controller、Facade、领域对象和数据库表。
 - Converter 使用静态 INSTANCE；资料更新使用已有 Consumer 局部更新方式。
+- CmdFacade 分别调用档案 DomainFacade 与 AccountDomainFacade，不在 DomainFacade 之间互相调用。账号同步复用 AccountRepository.update，不扩展 HTTP 接口。
 - 详情查询回填 AccountInfo，分页批量回填账号信息；关键字与状态组合筛选。
 - 本地使用默认 local 配置和 H2，先完成用户服务作业。
 
@@ -545,6 +560,16 @@ mvn -f user-service/pom.xml clean test
 - SellerRegistrationRollbackTest 在独立 H2 库中增加临时约束，制造卖家写入失败，确认账号和卖家均无新增残留；解除故障后相同账号可重新注册。测试期间预期出现一次 HTTP 500 和数据库约束异常日志。
 - 保留教学项目的 Token 规则：禁用账号后禁止再次登录，已经签发的 Token 在到期前仍可用；卖家档案启停与账号启停分别处理。
 - 验证方式为自动化 HTTP 请求；Swagger/curl 可按第 10.3 节另行演示。行/分支覆盖率本次未测量。
+
+### 10.5 资料同步验证（2026-12-14）
+
+- BuyerCmdFacade.update 与 SellerCmdFacade.update 取得关联 accountId，在同一事务内更新档案，再调用 AccountDomainFacade.updateProfile 同步本次传入的姓名、手机号。
+- 账号更新复用 AccountRepository.update 的字段差异比较；null 或空白字段保留原值，未修改登录账号、密码、角色、启停状态、创建时间和版本。
+- ProfileSynchronizationIntegrationTest 通过真实 HTTP 与独立 H2 库分别验证买家、卖家只改姓名、只改手机号、空白字段不覆盖、合作状态/店铺名独立保存。
+- 使用另一角色已占用的手机号修改资料时，账号唯一索引触发冲突，返回 HTTP 409；验证档案与账号的全部字段、更新时间均回滚。
+- 新增/扩展 AccountDomainServiceTest、AccountDomainFacadeImplTest、BuyerCmdFacadeImplTest、SellerCmdFacadeImplTest 与 AccountRepositoryImplTest，覆盖规则及分层调用。
+- 执行 `mvn -o -B -ntp -f user-service/pom.xml test`：BUILD SUCCESS，30 个测试类、112 个用例，失败 0、错误 0、跳过 0。第 10.4 节保留 12 月 13 日的历史验证记录。
+- 本次按请求字段同步，不批量修复历史不一致数据；旧资料需要重新提交待同步的姓名、手机号。
 
 ## 11. 发布与回滚
 

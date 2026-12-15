@@ -7,6 +7,7 @@ import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 import com.xingyun.training.user.domain.aggregate.account.entity.AccountInfo;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 
 /**
  * <p> @description 账号领域服务：账号规范化、登录校验、密码修改（充血方法集中在这里）。
@@ -17,6 +18,19 @@ import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
 public final class AccountDomainService {
 
     private AccountDomainService() {
+    }
+
+    /**
+     * 修改账号资料：仅修改传入的非空白姓名、手机号，保留登录信息及状态。
+     */
+    public static void updateProfile(Account account, String name, String phone) {
+        AccountInfo info = account.getAccountInfo();
+        if (name != null && !name.isBlank()) {
+            info.setName(name);
+        }
+        if (phone != null && !phone.isBlank()) {
+            info.setPhone(Phone.of(phone));
+        }
     }
 
     /**

@@ -45,6 +45,13 @@ public class AccountDomainFacadeImpl implements AccountDomainFacade {
         return accountRepository.save(account);
     }
 
+    /** 修改账号资料，复用仓储的 Consumer 局部更新能力。 */
+    @Override
+    public void updateProfile(Long id, String name, String phone) {
+        accountRepository.update(id,
+                account -> AccountDomainService.updateProfile(account, name, phone));
+    }
+
     /** 修改状态。 */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {

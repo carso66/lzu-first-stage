@@ -90,7 +90,9 @@ Converter 使用 `INSTANCE = Mappers.getMapper(...)` 静态引入，不做 Sprin
 | `SellerQueryFacadeImpl` | `detail`/`page` |
 | 单测 | 补齐账号改密/启停、分页、卖家分层单测及 HTTP/事务回滚集成测试 |
 
-本地验证：27 个测试类、100 个用例全部通过（失败 0、错误 0、跳过 0）。
+2026-12-14 补充：买卖家修改姓名、手机号时，同事务同步关联账号；省略/空白字段保留原值，手机号冲突时两表修改一起回滚。
+
+最近本地验证：30 个测试类、112 个用例全部通过（失败 0、错误 0、跳过 0）。
 详细验证范围见 [TECH 第 10 节](docs/TECH.md#10-测试与验收)。接口链路由自动化 HTTP 测试执行，Swagger/curl 可按下列验收要求演示。
 
 ### 作业验收
@@ -135,6 +137,7 @@ mvn -f user-service/pom.xml clean test
 | server | SmsCodeIntegrationTest | 短信验证码外部调用/降级 |
 | server | SellerRegisterIntegrationTest、Week1AcceptanceTest | 卖家注册、第一周完整 HTTP 链路、分页/改密/启停及失败场景 |
 | server | SellerRegistrationRollbackTest | 卖家写入失败时账号回滚、无残留及重新注册 |
+| server | ProfileSynchronizationIntegrationTest | 买卖家与账号姓名/手机号同步、部分更新、唯一索引冲突时两表回滚 |
 
 ## 6. curl 示例
 
