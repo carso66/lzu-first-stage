@@ -88,6 +88,8 @@ flowchart TD
 | `Category` 内 `Map<Long, Boolean>` | ✗ | 能表达必填但装不下 `sort`、无法建索引与查询、后续扩展全是补丁 |
 | **`CategoryAttribute.required`** | ✓ | 语义正是「这个类目对这个属性的使用方式」 |
 
+**装配落点（D25）**：PO → Domain 的**聚合装配在转换器里完成**——`CategoryPOConverter.toDomain(po, relations)` 负责单条装配，`toDomainList(pos, relations)` 负责批量（先按 `categoryId` 分组一次再逐条挂载）；仓储只负责把 `CategoryPO` 与 `CategoryAttributePO` 查出来，**不参与组装**。这样「转换」只有一个出口，字段是否齐全由转换器单测直接覆盖。
+
 **读取侧（跨聚合数据组装）**：`CategoryQueryFacade` 查该类目绑定时只取 `attributeId + required + sort`（1 次 SQL），再由 `CategoryDomainFacade` 批量 `IN` 查属性池（1 次 SQL）回填成 `CategoryAttributeDTO`；**禁止 JOIN、禁止逐条查询（N+1）**，也禁止把 `CategoryAttribute` 直接透出到 client 层。
 
 ### 4.3 关键不变性

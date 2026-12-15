@@ -16,7 +16,6 @@ import com.xingyun.training.product.infrastructure.db.mapper.CategoryAttributeMa
 import com.xingyun.training.product.infrastructure.db.mapper.CategoryMapper;
 import org.springframework.stereotype.Repository;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -55,11 +54,8 @@ public class CategoryRepositoryImpl implements CategoryRepository {
         if (po == null) {
             return Optional.empty();
         }
-        Category category = CategoryPOConverter.INSTANCE.toDomain(po);
-        if (withAttributes) {
-            category.setAttributes(new ArrayList<>(listAttributes(id)));
-        }
-        return Optional.of(category);
+        List<CategoryAttributePO> relations = withAttributes ? listRelations(List.of(id)) : List.of();
+        return Optional.of(CategoryPOConverter.INSTANCE.toDomain(po, relations));
     }
 
     /**
@@ -71,20 +67,13 @@ public class CategoryRepositoryImpl implements CategoryRepository {
                 .eq(CategoryPO::getStatus, ENABLED_CODE)
                 .orderByAsc(CategoryPO::getSort)
                 .orderByAsc(CategoryPO::getId));
-        List<Category> categories = new ArrayList<>(rows.size());
-        for (CategoryPO row : rows) {
-            categories.add(CategoryPOConverter.INSTANCE.toDomain(row));
+        if (rows.isEmpty()) {
+            return List.of();
         }
-        if (!withAttributes || categories.isEmpty()) {
-            return categories;
-        }
-        List<Long> ids = categories.stream().map(Category::getId).toList();
-        Map<Long, List<CategoryAttribute>> grouped = listAttributes(ids).stream()
-                .collect(Collectors.groupingBy(CategoryAttribute::getCategoryId));
-        for (Category category : categories) {
-            category.setAttributes(new ArrayList<>(grouped.getOrDefault(category.getId(), List.of())));
-        }
-        return categories;
+        List<CategoryAttributePO> relations = withAttributes
+                ? listRelations(rows.stream().map(CategoryPO::getId).toList())
+                : List.of();
+        return CategoryPOConverter.INSTANCE.toDomainList(rows, relations);
     }
 
     /**
@@ -170,10 +159,7 @@ public class CategoryRepositoryImpl implements CategoryRepository {
             return;
         }
         Long categoryId = attributes.get(0).getCategoryId();
-        Map<Long, CategoryAttributePO> existing = categoryAttributeMapper.selectList(
-                        new LambdaQueryWrapper<CategoryAttributePO>()
-                                .eq(CategoryAttributePO::getCategoryId, categoryId))
-                .stream()
+        Map<Long, CategoryAttributePO> existing = listRelations(List.of(categoryId)).stream()
                 .collect(Collectors.toMap(CategoryAttributePO::getAttributeId, item -> item, (a, b) -> a));
         long now = System.currentTimeMillis();
         for (CategoryAttribute attribute : attributes) {
@@ -210,27 +196,15 @@ public class CategoryRepositoryImpl implements CategoryRepository {
     }
 
     /**
-     * 按类目 id 查询属性关系（单个或多个类目共用）。
+     * 按类目 id 集合批量查询属性关系 PO，固定 1 次 IN 查询；装配由转换器完成。
      */
-    private List<CategoryAttribute> listAttributes(Long categoryId) {
-        return listAttributes(List.of(categoryId));
-    }
-
-    /**
-     * 按类目 id 集合批量查询属性关系，固定 1 次 IN 查询。
-     */
-    private List<CategoryAttribute> listAttributes(Collection<Long> categoryIds) {
+    private List<CategoryAttributePO> listRelations(Collection<Long> categoryIds) {
         if (categoryIds == null || categoryIds.isEmpty()) {
             return List.of();
         }
-        List<CategoryAttributePO> rows = categoryAttributeMapper.selectList(
+        return categoryAttributeMapper.selectList(
                 new LambdaQueryWrapper<CategoryAttributePO>()
                         .in(CategoryAttributePO::getCategoryId, categoryIds)
                         .orderByAsc(CategoryAttributePO::getSort));
-        List<CategoryAttribute> attributes = new ArrayList<>(rows.size());
-        for (CategoryAttributePO row : rows) {
-            attributes.add(CategoryAttributePOConverter.INSTANCE.toDomain(row));
-        }
-        return attributes;
     }
 }

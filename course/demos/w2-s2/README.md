@@ -138,7 +138,7 @@
 | D22 | `SellerInfo` 放在哪 | **商品聚合的值对象**：`domain/aggregate/product/valueobject/SellerInfo.java`，`UserAbility` 引用它；不在 ability 包里临时定义 | 讲师纠偏 | 已定 |
 | D23 | 索引怎么定 | **按各 Repository 的实际查询条件逐条反推**，只保留有查询支撑的索引；唯一索引左前缀可承担等值查询，不再重复建；删除 3 个冗余/无支撑索引（`idx_category_parent`、`idx_sku_product`、`idx_category_attribute_attr`），最终 5 个非主键索引 | 讲师纠偏 + TECH §5.6 | 已定 |
 | D24 | 条件更新怎么写 | **禁止 `setSql` 手写 SQL 片段**，统一用 `LambdaUpdateWrapper#setDecrBy / set` 表达式，列名由方法引用解析 | 讲师纠偏（未知风险高） | 已定 |
-| D25 | 聚合子集合怎么加载 | **不把子集合查询抽象成独立方法**；`findById(id, withAttributes)` / `findAll(withAttributes)` 用开关控制，未加载时 `attributes` 必须是非 null 的空集合（转换器 `@AfterMapping` 兜底）；`findAttributes` 已删除，写操作仍保留 `saveAttributes` / `removeAttributes` | 讲师纠偏 | 已定 |
+| D25 | 聚合子集合怎么加载 + 怎么装配 | **不把子集合查询抽象成独立方法**：`findById(id, withAttributes)` / `findAll(withAttributes)` 开关控制；**装配放在转换器**（`CategoryPOConverter.toDomain(po, relations)` / `toDomainList(pos, relations)`，先按 categoryId 分组一次），仓储只查不装；未加载时 `attributes` 必须是非 null 空集合（`@AfterMapping` 兜底）；`findAttributes` 已删除，写操作保留 `saveAttributes` / `removeAttributes` | 讲师纠偏 | 已定 |
 
 ---
 

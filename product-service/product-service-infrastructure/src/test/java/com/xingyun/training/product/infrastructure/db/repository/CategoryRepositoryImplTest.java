@@ -169,18 +169,30 @@ class CategoryRepositoryImplTest {
         po.setName("T恤");
         when(categoryMapper.selectById(1L)).thenReturn(po);
         CategoryAttributePO relation = new CategoryAttributePO();
+        relation.setId(55L);
         relation.setCategoryId(1L);
         relation.setAttributeId(9L);
         relation.setRequiredFlag(1);
+        relation.setSort(2);
+        relation.setCreatedAt(1000L);
+        relation.setUpdatedAt(2000L);
+        relation.setVersion(3);
         when(categoryAttributeMapper.selectList(any())).thenReturn(List.of(relation));
 
         // Act
         Category category = repository.findById(1L, true).orElseThrow();
 
-        // Assert
+        // Assert：关系对象必须逐字段完整，不能只带 categoryId
         assertEquals(1, category.getAttributes().size());
-        assertEquals(9L, category.getAttributes().get(0).getAttributeId());
-        assertEquals(Boolean.TRUE, category.getAttributes().get(0).getRequired());
+        CategoryAttribute attribute = category.getAttributes().get(0);
+        assertEquals(55L, attribute.getId());
+        assertEquals(1L, attribute.getCategoryId());
+        assertEquals(9L, attribute.getAttributeId());
+        assertEquals(Boolean.TRUE, attribute.getRequired());
+        assertEquals(2, attribute.getSort());
+        assertEquals(1000L, attribute.getCreatedAt());
+        assertEquals(2000L, attribute.getUpdatedAt());
+        assertEquals(3, attribute.getVersion());
     }
 
     @Test
@@ -194,17 +206,26 @@ class CategoryRepositoryImplTest {
         second.setName("上衣");
         when(categoryMapper.selectList(any())).thenReturn(List.of(first, second));
         CategoryAttributePO relation = new CategoryAttributePO();
+        relation.setId(77L);
         relation.setCategoryId(2L);
         relation.setAttributeId(9L);
+        relation.setRequiredFlag(0);
+        relation.setSort(4);
         when(categoryAttributeMapper.selectList(any())).thenReturn(List.of(relation));
 
         // Act
         List<Category> categories = repository.findAll(true);
 
-        // Assert
+        // Assert：未挂属性的类目为空集合（非 null），挂了的要完整还原
         assertEquals(2, categories.size());
+        assertNotNull(categories.get(0).getAttributes());
         assertTrue(categories.get(0).getAttributes().isEmpty());
-        assertEquals(1, categories.get(1).getAttributes().size());
+        CategoryAttribute bound = categories.get(1).getAttributes().get(0);
+        assertEquals(77L, bound.getId());
+        assertEquals(2L, bound.getCategoryId());
+        assertEquals(9L, bound.getAttributeId());
+        assertEquals(Boolean.FALSE, bound.getRequired());
+        assertEquals(4, bound.getSort());
         verify(categoryAttributeMapper).selectList(any());
     }
 
