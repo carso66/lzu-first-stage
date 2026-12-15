@@ -5,7 +5,7 @@
 > **唯一权威**：本文件 > 任何聊天记录。文档与聊天冲突时，以本文件为准，并在「决策登记」追加一条说明。
 > **维护规则**：只增不删（废弃内容用 ~~删除线~~ 标注）；每完成一步，必须同步更新第 1 节进度看板与第 5 节决策登记。
 **提交纪律**：一步一个 commit，格式 `type(scope): 第 N 步 ...`；**每个 commit 必须独立可编译**（用 `git worktree add` 逐个验证过），便于 `git checkout` 讲课时回放任意一步。
-> **最后更新**：2026-12-15
+> **最后更新**：2026-12-16
 
 ---
 
@@ -29,19 +29,19 @@
 | 1 | 领域模型与错误码（含 Price/Stock 值对象、枚举、ServiceErrorCode；已吸收 D10–D13 四项讲师纠偏） | ✅ 已完成 2026-12-15 | `compile` SUCCESS；域测试 15/15 绿 | `75c3e65` |
 | 2 | client 对外契约冻结 | ✅ 已完成 2026-12-15 | 14 个 @PostMapping；11 Request / 5 Response；测试 16/16 绿 | `51d331d` |
 | 3 | 应用编排接口（Cmd/Query） | ✅ 已完成 2026-12-15 | 6 个接口（3 Cmd + 3 Query），签名按 D21 用 Request/Response | `28f4412` |
-| 4 | 领域门面与领域服务签名 | ✅ 已完成 2026-12-15 | 3 个 DomainFacade + 3 个静态 DomainService（方法体留第 9 步） | 待提交 |
-| 5 | 仓储契约与数据表（含唯一索引） | ✅ 已完成 2026-12-15 | 4 个 Repository、5 PO、5 空 Mapper、schema 5 表 4 唯一索引 | 待提交 |
-| 6 | 跨服务能力接口 UserAbility | ✅ 已完成 2026-12-15 | `UserAbility` + `SellerInfo`，domain 零 Feign 零 HTTP | 待提交 |
+| 4 | 领域门面与领域服务签名 | ✅ 已完成 2026-12-15 | 3 个 DomainFacade + 3 个静态 DomainService（方法体留第 9 步） | `8fe130b` |
+| 5 | 仓储契约与数据表（含唯一索引） | ✅ 已完成 2026-12-15 | 4 个 Repository、5 PO、5 空 Mapper、schema 5 表 4 唯一索引 | `17d4cc8` |
+| 6 | 跨服务能力接口 UserAbility | ✅ 已完成 2026-12-15 | `UserAbility` + `SellerInfo`，domain 零 Feign 零 HTTP | `65ccb10` |
 | G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
-| 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | 待提交 |
-| 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | 待提交 |
+| 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | `c3faf1e` |
+| 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | `042beef` |
 | G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅；双服务 401/403/503 待第 11 步 HTTP 入口就绪后补 | — |
-| 9 | 领域门面/服务实现 + 单测 | ⏸ 待开工 | 见 7.9 | |
+| 9 | 领域门面/服务实现 + 单测 | ✅ 已完成 2026-12-16 | 3 个 DomainFacadeImpl + 3 个规则体；新增 67 个单测；全量 134 绿 | `a7e6637` |
 | 10 | Cmd/Query 实现 + Mockito 单测 | ⏸ 待开工 | 见 7.10 | |
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 9 步（DomainFacade / DomainService 实现 + 单测）**。第 1–8 步、G1 已完成，G2 剩端到端联调。
+**下一步：第 10 步（Cmd/Query 实现 + Mockito 单测，见 7.10）**。第 1–9 步、G1 已完成，G2 剩端到端联调（等第 11 步 HTTP 入口）。
 
 ---
 
@@ -141,6 +141,12 @@
 | D26 | Feign 适配层职责划分 | `UserProxy` 只做「调用外部契约 + 响应归一 + 翻译成 SellerInfo」，`UserAbilityImpl` 只做「启用状态业务判定」；Token 透传由 `FeignAuthInterceptor` 统一处理，业务代码不碰 Header | 规范 §四.2 + §三.1 | 已定 |
 | D27 | 依赖边界怎么验证 | 离线环境 **不用 `dependency:tree`**（插件未缓存会失败，`grep -c` 会静默返回 0 造成假绿）；改用「pom 声明数 + 源码包名引用数 + port 编译通过」三件套 | 本次踩坑 | 已定 |
 | D25 | 聚合子集合怎么加载 + 怎么装配 | **不把子集合查询抽象成独立方法**：`findById(id, withAttributes)` / `findAll(withAttributes)` 开关控制；**装配放在转换器**（`CategoryPOConverter.toDomain(po, relations)` / `toDomainList(pos, relations)`，先按 categoryId 分组一次），仓储只查不装；未加载时 `attributes` 必须是非 null 空集合（`@AfterMapping` 兜底）；`findAttributes` 已删除，写操作保留 `saveAttributes` / `removeAttributes` | 讲师纠偏 | 已定 |
+| D28 | 「属性不存在」用什么错误码 | 用通用 `NOT_FOUND(404)`，**不新增 4006**（D14 已把 4006 删除，第 6 节全表也没有属性专属「不存在」码） | 第 9 步实现 `AttributeTemplateDomainFacade.getById` 时发现 | 已定 |
+| D29 | 改父级是否级联重算子树 `level` | **不级联**：本步只重算被修改节点自身的 `level`；子树层级刷新不在本期接口需求内，留待后续迭代（如需级联，放在第 10 步 CmdFacade 编排或单独迁移脚本） | 第 9 步范围控制 | 已定（可复议） |
+| D30 | 扣库存 `quantity <= 0` 的错误码 | `STOCK_INVALID(4403)`（null 同码），与 `Stock.deduct(int)` 的入参校验保持同一语义，不另造 400 | 值对象既有语义 + §五.1 | 已定 |
+| D31 | 覆盖保存请求里出现重复 `attributeId` | 直接 `PARAM_ERROR(400)` 拒绝，**不去重、不静默取第一个**：否则会撞 `uk_category_attribute` 唯一索引变成 409，错误语义不可控 | §四.3 唯一索引兜底策略 | 已定 |
+| D32 | 第 4 步冻结的 DomainService 签名与 7.4 早期表述不一致 | 以代码为准：`checkSiblingName(boolean)` / `checkParent(Category)` / `checkNameUnique(boolean)` / `fillDefaults(template)`；**「是否存在」由门面查好再传布尔**，领域服务不注入 Repository，只保留规则判定 | §四.1 无状态静态方法 | 已定（文档已对齐） |
+| D33 | 第 9 步门面的跨聚合 `enrich` 落在哪 | 本步 3 个门面签名没有「跨聚合只读字段」，`CategoryAttributeResponse` 的 `attributeName/options` 回填后移到第 10 步 `CategoryQueryFacadeImpl`（用 `AttributeTemplateDomainFacade.findByIds` 一次 IN）；DomainFacade **不**做跨聚合拼装 | §三.2 + 7.9 | 已定 |
 
 ---
 
@@ -355,6 +361,33 @@ grep -c 'user-service-client' product-service/product-service-infrastructure-por
 - 3 个 `*DomainFacadeImpl`：单聚合原子能力组合、判空抛 `BizException`、跨聚合字段 `enrich`；
 - 3 个 `*DomainService` 规则体：同级重名 4002、父类目禁用/不存在 4001、成环 4003、必填缺失 4004、无可用 SKU 4103、价格非正 4402；
 - 单测：`CategoryDomainServiceTest`（含成环 3 种路径：自指、指向子孙、已有环）、`ProductDomainServiceTest`、`AttributeTemplateDomainServiceTest`。
+
+> **已执行 2026-12-16**（commit `a7e6637`）：DoD 全部满足，记录见下方。
+
+**第 9 步执行记录（2026-12-16，commit `a7e6637`，独立 worktree 验证可编译）**
+
+| 产出 | 要点 |
+|---|---|
+| `application/facade/domain/impl/CategoryDomainFacadeImpl` | create/update/getById/listAll/overwriteAttributes；创建补齐 `level/sort/status`；改父**只在父真的变了才追溯父链**（防成环），再重算自身 level；属性关系全量覆盖，差集即解绑 |
+| `application/facade/domain/impl/AttributeTemplateDomainFacadeImpl` | create/getById/findByIds/list；名称唯一 4005；`skuDimension` 缺省 false；`findByIds` 空集合**不查库**；属性不存在用 404（D28） |
+| `application/facade/domain/impl/ProductDomainFacadeImpl` | create/getById/page/updateStatus/getSku/deductStock；状态非法 4102；扣库存影响行数 0 时**先判存在性**区分 4201 / 4202（§11.8） |
+| `domain/service/CategoryDomainService` | `checkSiblingName` / `checkParent` / `calculateLevel` / `checkNoCycle`——成环三路径：自指、指向子孙、脏数据已有环（后者靠 visited 集合，不死循环） |
+| `domain/service/AttributeTemplateDomainService` | `checkNameUnique`（4005）/ `fillDefaults`（skuDimension 缺省 false） |
+| `domain/service/ProductDomainService` | `validatePublish`（4001/4004/4103/4402/4403）/ `validateOnShelf`（追加「至少 1 个启用 SKU」4103） |
+| 单测 | domain +27（Category 12 / Attribute 5 / Product 10）；application +40（Category 16 / Attribute 8 / Product 16）；application 模块新增 `spring-boot-starter-test`（test scope） |
+
+**DoD 核对（命令输出为证）**
+
+| 检查项 | 命令要点 | 结果 |
+|---|---|---|
+| domain 不注入 Repository | `grep -rn "Repository" domain/service` | 1 处，且是 Javadoc 里「不注入 Repository」的声明 |
+| 无残留 TODO 占位 | `grep -rc "UnsupportedOperationException" domain/service + facade/domain` | 0 |
+| DomainFacade 不互调 | 在 impl 目录 grep 其他 DomainFacade 名称 | 0（只引用各自接口） |
+| 事务位置（本步不该出现） | `grep -rc "Transactional" facade/domain/impl` | 0（留给第 10 步 CmdFacadeImpl） |
+| 全量测试 | `mvn -o -B -f product-service/pom.xml test` | **134 绿**（domain 42 / application 40 / infrastructure 39 / port 12 / server 1） |
+| commit 独立可编译 | `git worktree add --detach /tmp/w2s2-step9 a7e6637` + `mvn -pl domain,application -am test` | BUILD SUCCESS，42 + 40 绿 |
+
+**下一轮所需输入（第 10 步）**：① `ProductCmdFacade` / `CategoryCmdFacade` / `AttributeTemplateCmdFacade` 三个接口（第 3 步冻结）；② 第 9 步的 3 个 DomainFacadeImpl；③ 请求↔领域转换器放在第 11 步还是第 10 步（默认第 10 步内联 `*RequestConverter`，按 D21）；④ `@Transactional` 只加在 CmdFacadeImpl 写方法、禁 `this.xxx()` 自调用。
 
 ### 7.10 第 10 步：Cmd/Query 实现 + Mockito 单测
 
