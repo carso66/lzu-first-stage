@@ -2,43 +2,46 @@ package com.xingyun.training.product.application.facade;
 
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.AttributeTemplateCreateRequest;
+import com.xingyun.training.product.client.request.AttributeTemplateListRequest;
+import com.xingyun.training.product.client.request.CategoryAttributesListRequest;
+import com.xingyun.training.product.client.request.CategoryAttributesSaveRequest;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductIdRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
+import com.xingyun.training.product.client.request.SkuDetailRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
+import com.xingyun.training.product.client.response.CategoryAttributeResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
-import com.xingyun.training.product.common.domain.response.ApiResponse;
 import com.xingyun.training.product.common.domain.dto.PageResult;
-import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import com.xingyun.training.product.common.domain.response.ApiResponse;
+import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
- * <p> @description Facade 实现，暴露 HTTP/Feign 契约。
+ * <p> @description 商品 Facade 实现：仅 @Service，薄封装转发到 Cmd/Query Facade，
+ * <p> 不加 @RestController（HTTP 入口由第 11 步的 Controller 承担）。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
-@RestController
+@Service
 public class ProductFacadeImpl implements ProductFacade {
 
-    private static final String TODO = "TODO: W2 实现商品域";
+    private static final String TODO = "TODO: W2 第 9-11 步实现";
 
     @Override
-    public ApiResponse<CategoryResponse> createCategory(@Valid @RequestBody CategoryCreateRequest request) {
+    public ApiResponse<CategoryResponse> createCategory(CategoryCreateRequest request) {
         throw new UnsupportedOperationException(TODO + " - 新增类目");
     }
 
     @Override
-    public ApiResponse<CategoryResponse> updateCategory(@PathVariable("id") Long id,
-                                                        @RequestBody CategoryUpdateRequest request) {
+    public ApiResponse<CategoryResponse> updateCategory(CategoryUpdateRequest request) {
         throw new UnsupportedOperationException(TODO + " - 修改类目");
     }
 
@@ -48,54 +51,61 @@ public class ProductFacadeImpl implements ProductFacade {
     }
 
     @Override
+    public ApiResponse<List<CategoryAttributeResponse>> saveCategoryAttributes(
+            CategoryAttributesSaveRequest request) {
+        throw new UnsupportedOperationException(TODO + " - 保存类目属性");
+    }
+
+    @Override
+    public ApiResponse<List<CategoryAttributeResponse>> listCategoryAttributes(
+            CategoryAttributesListRequest request) {
+        throw new UnsupportedOperationException(TODO + " - 类目属性列表");
+    }
+
+    @Override
     public ApiResponse<AttributeTemplateResponse> createAttributeTemplate(
-            @Valid @RequestBody AttributeTemplateCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 新增属性模板");
+            AttributeTemplateCreateRequest request) {
+        throw new UnsupportedOperationException(TODO + " - 新增属性");
     }
 
     @Override
     public ApiResponse<List<AttributeTemplateResponse>> listAttributeTemplates(
-            @RequestParam(name = "categoryId", required = false) Long categoryId) {
-        throw new UnsupportedOperationException(TODO + " - 属性模板列表");
+            AttributeTemplateListRequest request) {
+        throw new UnsupportedOperationException(TODO + " - 属性池列表");
     }
 
     @Override
-    public ApiResponse<ProductResponse> createProduct(@Valid @RequestBody ProductCreateRequest request) {
+    public ApiResponse<ProductResponse> createProduct(ProductCreateRequest request) {
         throw new UnsupportedOperationException(TODO + " - 发布商品");
     }
 
     @Override
-    public ApiResponse<ProductResponse> detail(@PathVariable("id") Long id) {
+    public ApiResponse<ProductResponse> detail(ProductIdRequest request) {
         throw new UnsupportedOperationException(TODO + " - 商品详情");
     }
 
     @Override
-    public ApiResponse<PageResult<ProductResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status) {
+    public ApiResponse<PageResult<ProductResponse>> page(ProductPageRequest request) {
         throw new UnsupportedOperationException(TODO + " - 商品分页");
     }
 
     @Override
-    public ApiResponse<Void> onShelf(@PathVariable("id") Long id) {
+    public ApiResponse<Void> onShelf(ProductIdRequest request) {
         throw new UnsupportedOperationException(TODO + " - 上架");
     }
 
     @Override
-    public ApiResponse<Void> offShelf(@PathVariable("id") Long id) {
+    public ApiResponse<Void> offShelf(ProductIdRequest request) {
         throw new UnsupportedOperationException(TODO + " - 下架");
     }
 
     @Override
-    public ApiResponse<SkuResponse> getSku(@PathVariable("skuId") Long skuId) {
+    public ApiResponse<SkuResponse> getSku(SkuDetailRequest request) {
         throw new UnsupportedOperationException(TODO + " - 内部 SKU 查询");
     }
 
     @Override
-    public ApiResponse<Boolean> deductStock(@PathVariable("skuId") Long skuId,
-                                            @Valid @RequestBody StockDeductRequest request) {
+    public ApiResponse<Boolean> deductStock(StockDeductRequest request) {
         throw new UnsupportedOperationException(TODO + " - 扣库存");
     }
 }
