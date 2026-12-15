@@ -1,0 +1,534 @@
+# W2-S2 商品域作业演示 · 执行手册（单一事实源）
+
+> **这是什么**：2026-12-16（周三 S2）课堂演示「如何按 DDD 11 步顺序做完 W2 作业」的执行手册。
+> **为什么存在**：对话上下文会被压缩/换模型/新开会话，而本次演示必须跨会话稳定推进，所以把顺序、决策、进度、验收全部落到这一个文件里。
+> **唯一权威**：本文件 > 任何聊天记录。文档与聊天冲突时，以本文件为准，并在「决策登记」追加一条说明。
+> **维护规则**：只增不删（废弃内容用 ~~删除线~~ 标注）；每完成一步，必须同步更新第 1 节进度看板与第 5 节决策登记。
+> **最后更新**：2026-12-15
+
+---
+
+## 0. 接力提示词（新会话 / 换模型 / 压缩后先贴这段）
+
+```text
+请先完整阅读 course/demos/w2-s2/README.md（这是本次演示的唯一事实源），然后：
+1) 复述第 1 节「进度看板」里的下一步是哪一步、它的 DoD 是什么；
+2) 严格只执行该步，遵守第 9 节「AI 协作协议」，不跳步、不顺手实现下一步；
+3) 完成后更新进度看板与决策登记，并按四段式汇报：【第 N 步】改动清单 → 决策/假设 → 验收命令真实输出 → 下一轮所需输入。
+```
+
+---
+
+## 1. 进度看板（唯一权威进度，每步完成后更新）
+
+| 编号 | 内容 | 状态 | 产出 / 验收 | commit |
+|---|---|---|---|---|
+| 0 | 环境与基线核实（JDK21、Maven、离线编译） | ✅ 已完成 | `BUILD SUCCESS`（8 模块） | — |
+| 0.5 | **技术方案**（`product-service/docs/TECH.md`：14 节 + 4 张时序图，含属性↔类目建模结论） | ✅ 已完成 2026-12-15 | 方案内审已修正属性关系（D12） | 待提交 |
+| 1 | 领域模型与错误码（含 Price/Stock 值对象、枚举、ServiceErrorCode；已吸收 D10–D13 四项讲师纠偏） | ✅ 已完成 2026-12-15 | `compile` SUCCESS；域测试 15/15 绿 | 待提交 |
+| 2 | client 对外契约冻结 | ✅ 已完成 2026-12-15 | 14 个 @PostMapping；11 Request / 5 Response；测试 16/16 绿 | 待提交 |
+| 3 | 应用编排接口（Cmd/Query） | ✅ 已完成 2026-12-15 | 6 个接口（3 Cmd + 3 Query），签名按 D21 用 Request/Response | 待提交 |
+| 4 | 领域门面与领域服务签名 | ⏸ 待开工 | 见 7.4 | |
+| 5 | 仓储契约与数据表（含唯一索引） | ⏸ 待开工 | 见 7.5 | |
+| 6 | 跨服务能力接口 UserAbility | ⏸ 待开工 | 见 7.6 | |
+| G1 | 契约评审门禁（S2 评审点） | ⏸ 待开工 | 见第 8 节 | |
+| 7 | 仓储实现 + Converter + 单测 | ⏸ 待开工 | 见 7.7 | |
+| 8 | Feign 能力实现 + Token 透传 + 单测 | ⏸ 待开工 | 见 7.8 | |
+| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ⏸ 待开工 | 见第 8 节 | |
+| 9 | 领域门面/服务实现 + 单测 | ⏸ 待开工 | 见 7.9 | |
+| 10 | Cmd/Query 实现 + Mockito 单测 | ⏸ 待开工 | 见 7.10 | |
+| 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
+| G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
+
+**下一步：第 4 步（DomainFacade 接口 + 静态 DomainService 方法签名）**。第 1–3 步与 D15 已完成；契约已按 TECH.md §7 冻结。
+
+---
+
+## 2. 基线事实（已核实，勿重复调研）
+
+| 事实 | 证据 / 值 |
+|---|---|
+| 演示日期 | 2026-12-16（周三 S2，90 min） |
+| 课程定位 | W2 S2：技术方案 + 1–6 步评审 / Nacos+Feign Token 透传 / 并发防超卖 / 用例评审 |
+| 当前分支 | `feat/product_demo`（比本地 main 领先 26 个提交，user-service 为完整样板） |
+| 工作区状态 | 有未提交改动：`application-*.yml` 已删、`bootstrap-*.yml` 未跟踪、`product-service-server/pom.xml` 已改、`course/demos/` 未跟踪。**开演示分支前先提交这批 bootstrap 改造** |
+| JDK | 系统默认 **17**（不可用）；JDK21 在 `/opt/homebrew/opt/openjdk@21` |
+| Maven | 系统默认 `mvn` 是 **3.3.9（2015）不可用**；用 `/opt/homebrew/bin/mvn`（3.10.2） |
+| 本地仓库 | `/Users/carso/documents/carso/mvnRepo`（约 12G，关键依赖已在，可离线编译） |
+| 离线编译基线 | `JAVA_HOME=...openjdk@21 /opt/homebrew/bin/mvn -o -B -f product-service/pom.xml -DskipTests compile` → BUILD SUCCESS |
+| `user-service-client` 是否已安装 | **否**。`mvnRepo/com/xingyun/training/user-service-client/1.0.0-SNAPSHOT/` 只有 12/2 的 `*.lastUpdated` 失败记录，无 jar |
+| 本机 Nacos / H2 | 当前均未运行；`bash tools/local-infra.sh start` 可拉起（Nacos 2.5.5 + H2 TCP 9092） |
+| `test-lz` 环境 | `bootstrap-test-lz.yml` 的 `server-addr` 是 **k8s 集群内域名** `nacos.lanzhou-test-mid.svc.cluster.local:8848`（namespace `test`，group `DEFAULT_GROUP`）→ 课堂笔记本**连不上** |
+| 端口 | user 8081 / product 8082 / pay 8083 |
+| `schema.sql` 缺陷 | `category`、`attribute_template` **没有唯一索引**，同级重名只能靠 Java 判重（需在第 5 步补） |
+| product 骨架现状 | `ProductFacadeImpl` 上是 `@RestController` + 全量 `UnsupportedOperationException`；无 MyBatis-Plus / MapStruct；`infrastructure-port` 为空 |
+
+---
+
+## 3. 权威开发顺序（以 course/lessons/05-DDD与规范.md §五.3 为准）
+
+> PPT 的「五组分组图」只是同一套内容的分组视⻆，分组本身没错；**每一步的内容与边界只认文档**。
+
+| 步 | 名称 | 落点模块 | 本步只允许产出 | 禁止 |
+|---|---|---|---|---|
+| ① | 领域模型与错误码 | `common` + `domain` | 聚合根/实体/值对象、`*Enum`、`ProductServiceErrorCode`、公共 DTO/常量 | 写实现、碰表 |
+| ② | client 对外契约 | `client` | `*Facade` + `Request`/`Response` | 依赖 domain/application |
+| ③ | 应用编排接口 | `application` | `*CmdFacade` / `*QueryFacade` 接口 | 写 Impl |
+| ④ | 领域门面与领域服务定义 | `application` + `domain` | `*DomainFacade` 接口、静态 `*DomainService` **方法签名** | 写规则体 |
+| ⑤ | 仓储契约与数据表 | `domain` + `infrastructure` + `server` | `*Repository`、`*PO`、空接口 `*Mapper`、`schema.sql` 建表与**唯一索引** | 写 SQL 实现 |
+| ⑥ | 跨服务能力接口 | `domain/ability` | `UserAbility` | 写 Feign |
+| G1 | **评审门禁** | — | 1–6 契约冻结，S2 评审通过 | 未过评审不得进 ⑦ |
+| ⑦ | 仓储实现 + 单测 | `infrastructure` | 静态 `INSTANCE` 的 `*POConverter`、`*RepositoryImpl`（`Consumer` 局部更新 + 条件更新） | 跨表 JOIN |
+| ⑧ | 能力实现 + 单测 | `infrastructure-port` | `UserAbilityImpl` + `UserProxy` + `RequestInterceptor` + Mockito | 业务层裸调 Feign |
+| G2 | **联调门禁** | — | client 打包 → 仅 port 层引用 → 双服务 Nacos → 401/403/503 | — |
+| ⑨ | 领域门面/服务实现 + 单测 | `application` + `domain` | `*DomainFacadeImpl`（enrich + 判空）、`*DomainService` 规则体 | 跨聚合编排 |
+| ⑩ | Cmd/Query 实现 + 单测 | `application` | `*CmdFacadeImpl`（`@Transactional`）、`*QueryFacadeImpl`、`never()` 验证 | 同层互调 |
+| ⑪ | Controller / FacadeImpl 收口 | `application` | 拆 `*Controller`、`*FacadeImpl` 只留 `@Service`、Converter 100% 单测、10 线程并发 test | `@RestController` 留在 FacadeImpl |
+| G3 | **交付门禁** | — | `mvn clean test` 全绿 + 并发 test + 流程图/时序图 + PR | — |
+
+### 每步的伴生红线（对照文档章节，写代码时直接引用条款）
+
+| 章节 | 红线 |
+|---|---|
+| §二 | 依赖外向内；`domain` 零 Spring/MyBatis/Web；`client` 只依赖 `common`；**同层禁互调**（Cmd 不调 Cmd、DomainFacade 不调 DomainFacade） |
+| §三 | `VO / Request / Response / DTO / Domain / PO` 严禁跨层混用；MapStruct 必须静态 `INSTANCE`，**禁** `componentModel=spring`、**禁** `expression=java(...)` |
+| §四 | 贫血聚合 + 静态 `DomainService`；`Mapper` 空接口不联表；修改走 `Consumer` 局部更新，**禁**整对象 `updateById` 覆盖 |
+| §五.1 | 金额 `Long` 分、时间 `Long` 毫秒；消灭魔法值；禁全限定类名；Javadoc 必填 |
+| §五.2 | `BizException` **只接枚举**；`@Transactional` 只加在 `CmdFacadeImpl` 写方法；`TokenInterceptor` 必须 `afterCompletion` 清理 ThreadLocal |
+| §六.1 | 四层单测 + AAA；断言业务字段/`ErrorCode`；**禁**只断言 200；Converter 100% 覆盖 |
+
+---
+
+## 4. 范围裁定（默认执行，可否决）
+
+1. **1–6 步一次冻结全量 12 个接口**，不按聚合分两次定契约（分两次必返工，这正是「设计先行」的演示点）。
+2. **7–11 步按「层」推进**（一层覆盖 3 个聚合），不按聚合并行，避免一次生成 20 个文件导致学生无法审阅。
+3. **明确不做 / 延后**（课上要讲清，防止 AI 自行加戏）：品牌、营销价、多仓库存、Seata、Redis 分布式锁；~~`domain/service/TokenService` → `domain/ability` 对齐~~ **列为选修整改**，W2 必修不动（会牵动 `TokenInterceptor`）。
+4. **提交节奏**：一步一个 commit，格式 `feat(product): step N <动作>`；周五按 git 历史验收开发顺序。
+5. **接口清单（12 个）**：`/api/categories` 增/改/树、`/api/attribute-templates` 增/列、`/api/products` 发布/详情/分页/上架/下架、`/internal/skus/{id}` 查、`/internal/skus/{id}/deduct` 扣。
+
+---
+
+## 5. 决策登记（后续每个新决策必须追加一行）
+
+| 编号 | 决策 | 默认结论 | 依据 | 状态 |
+|---|---|---|---|---|
+| D1 | domain 包结构是否全量迁到 `aggregate/<聚合>/{root,entity,valueobject,repository}` | 迁，与 user-service 100% 对齐，`domain/model/*` 不保留 | §二.1 标准包落点 | 待老师确认 |
+| D2 | 错误码是否合并为单一 `ProductServiceErrorCode` | 合并，删除 `common/api/ErrorCode`；`BizException` 删掉 `int` 构造 | §五.2 | 待老师确认 |
+| D3 | `ApiResponse`/`PageResult` 何时迁到 `common/domain/{response,dto}` | 第 1 步就迁（此时契约未冻结，改动最便宜），同步改 client 的 import | §二.1 | 待老师确认 |
+| D4 | 扣库存/内部 SKU 查询挂在哪个 Facade | 属 Product 聚合内实体，挂 `ProductCmdFacade.deductStock` 与 `ProductQueryFacade.skuDetail`，不新开 Sku CmdFacade | §二 同层禁互调 | 已定 |
+| D5 | `sku` 表是否加 `UNIQUE(product_id, spec)` | 加，防重复规格；`CREATE UNIQUE INDEX` 写法兼容 H2/MySQL | §四.3 | 已定 |
+| D6 | `UserAbility` 返回类型 | 返回领域值对象 `SellerInfo(sellerId, accountId, status)`，不存在/禁用内部抛 `SELLER_UNAVAILABLE`；不用裸 boolean | §三.2 | 已定 |
+| D7 | `UserAbility` 是否加 `*Provider` | 单实现不加 Provider，`UserAbilityImpl` 直接实现接口；将来多实现再引 `AbilityProviderAware` | §四.2 | 已定（可复议） |
+| D8 | `ProductFacade.page` 的 `status` 参数类型 | 保持 `String`（契约稳定），内部用 `ProductStatusEnum.from()` 解析，非法抛 `STATUS_INVALID` | §三.2 | 已定 |
+| D9 | 枚举 `from()` 对 null/空白 的处理 | 返回 `null` 表示「未传」（不参与过滤）；**非空非法值必须抛** `STATUS_INVALID`/`PRODUCT_STATUS_INVALID`，严禁静默 fallback | §五.1 + 可选查询参数语义 | 已定（第 1 步执行中新增） |
+| D10 | 是否定义细粒度接口路径常量 | **不定义**。路径只在 `client` 的 `*Facade` 注解里写一次（Controller 实现该接口天然继承），禁止为每个 URL 建常量类 | 讲师纠偏（原 `ProductApiConstants` 已删除） | 已定 |
+| D11 | 枚举是否携带 code + message；对象引用枚举还是 code | 枚举**必须**带 `code` + `message`；**领域对象只持有 code**（`Product.status: String`、`Category/Sku.status: Integer`），跨层与落库都用 code | 讲师纠偏；**有意偏离** user-service 样板（其 `SellerInfo.status` 用枚举类型） | 已定 |
+| D12 | 属性与类目的关系 | **多对多**，且关系实体**归属类目聚合**：`Category` 聚合内 `List<CategoryAttribute>`（只存 `attributeId` + `required` + `sort`，不持有属性聚合根）；`AttributeTemplate` 为独立属性池，**删除 `bindings`、不反向持有类目**；反查走 `CategoryAttributeRepository.findByAttributeId`，不进模型；读取时 `enrich` 批量回填 | 讲师纠偏 + 技术方案 §4.2 | 已定 |
+| D13 | 属性聚合是否改名 `Attribute` | 暂保留 `AttributeTemplate`（与 PRD 术语、`/api/attribute-templates` 路径一致），语义已确认为「属性池」，**不再持有 bindings** | 术语一致性 | 待复议 |
+| ~~D14~~ | ~~解绑类目属性「关系不存在」错误码~~ | **作废**：解绑改为 update 全量覆盖（D18），不存在“解绑一个没挂过的属性”这个场景，`4006` 一并删除 | 二轮评审 | 已作废 |
+| D16 | 接口方法风格 | **全部接口统一 `POST + JSON body`**：不用 GET、也不用 PUT；`ProductFacade` 中不得出现 `@GetMapping`/`@PutMapping` | 讲师纠偏（两轮） | 已定 |
+| D19 | 路径变量是否保留 | 不保留。路径动词化（`create/update/tree/detail/page/list/save/on/off/deduct`），`id`/`skuId` 一律进 body，Controller/Facade 不出现 `@PathVariable` | 讲师纠偏（三轮） | 已定 |
+| D17 | Controller 数量 | **3 个**：`CategoryController` / `AttributeTemplateController` / `ProductController`；SKU 属商品聚合内实体，内部契约**并入** `ProductController`，不设 `InternalSkuController` | 讲师纠偏 | 已定 |
+| D18 | 类目属性解绑方式 | 不提供 DELETE 接口：`POST /api/categories/attributes/save` **全量覆盖**（请求体即最终集合，差集即解绑），一次调用同时支持批量绑定与批量解绑 | 讲师纠偏 | 已定 |
+| D15 | 第 1 步代码与 D12 的差异 | ① 删除 `AttributeTemplate.bindings`；② `CategoryAttribute` 迁到 `category/entity/`；③ `Category` 增加 `List<CategoryAttribute> attributes`；④ `AttributeTemplateRepository.listByCategoryId` → `findByIds(Collection<Long>)` | 技术方案 §4.2 | ✅ 已执行 2026-12-15 |
+| D20 | 类目-属性关系是否单开仓储 | **不单开** `CategoryAttributeRepository`。§四.3「按聚合建仓储、出入参均为聚合根」，关系表的读写由 `CategoryRepository` 承担（实现里注入 `CategoryMapper` + `CategoryAttributeMapper` 两个空接口 Mapper） | 规范 §四.3 优先于 D15 ④ 的早期说法 | 已定 |
+| D21 | Cmd/Query 门面签名用 Request/Response 还是 Domain | 按样板与规范 §三.2「Client / Facade / Cmd & Query 对外签名」：**Cmd/Query 直接用 client 的 Request / Response**；只有 DomainFacade 及其以下用 Domain。Request→Domain 的转换在 `*CmdFacadeImpl` 内用 `*RequestConverter` 完成 | 样板 `SellerCmdFacade` + 规范 §三.2 | 已定（修正 7.3 旧说法） |
+
+---
+
+## 6. 错误码全表（`ProductServiceErrorCode`）
+
+| 段 | 码 | 常量名 | HTTP | 说明 |
+|---|---|---|---|---|
+| 通用 | 0 | `SUCCESS` | 200 | |
+| 通用 | 400 | `PARAM_ERROR` | 400 | 参数校验失败 |
+| 通用 | 401 | `UNAUTHORIZED` | 401 | 未登录/Token 失效 |
+| 通用 | 403 | `FORBIDDEN` | 403 | 无权限 |
+| 通用 | 404 | `NOT_FOUND` | 404 | 资源不存在 |
+| 通用 | 409 | `CONFLICT` | 409 | 唯一索引冲突兜底 |
+| 通用 | 500 | `INTERNAL_ERROR` | 500 | 系统异常 |
+| 类目 | 4001 | `CATEGORY_NOT_FOUND` | 404 | 类目不存在 |
+| 类目 | 4002 | `CATEGORY_NAME_EXISTS` | 409 | 同级类目重名 |
+| 类目 | 4003 | `CATEGORY_CYCLE` | 409 | 改 `parentId` 成环 |
+| 属性 | 4004 | `ATTRIBUTE_REQUIRED` | 400 | 必填属性缺失 |
+| 属性 | 4005 | `ATTRIBUTE_NAME_EXISTS` | 409 | **新增**：属性名称已存在（属性池内唯一） |
+| 商品 | 4101 | `PRODUCT_NOT_FOUND` | 404 | 商品不存在 |
+| 商品 | 4102 | `PRODUCT_STATUS_INVALID` | 400 | **新增**：商品状态值非法 |
+| 商品 | 4103 | `PRODUCT_NO_AVAILABLE_SKU` | 400 | **新增**：无可用 SKU 禁止上架 |
+| SKU | 4201 | `SKU_NOT_FOUND` | 404 | SKU 不存在 |
+| SKU | 4202 | `STOCK_NOT_ENOUGH` | 409 | 条件更新影响行数为 0 |
+| 跨服务 | 4301 | `SELLER_UNAVAILABLE` | 403 | **新增**：卖家不存在或已禁用（禁散落文案） |
+| 参数 | 4401 | `STATUS_INVALID` | 400 | **新增**：枚举 `from()` 非法值 |
+| 参数 | 4402 | `PRICE_INVALID` | 400 | **新增**：价格非正整数 |
+| 参数 | 4403 | `STOCK_INVALID` | 400 | **新增**：库存为负 |
+
+`GlobalExceptionHandler.toStatus()` 需同步扩展：`4005 → 409`；`4102/4103/4401/4402/4403 → 400`；`4301 → 403`；`4001/4101/4201 → 404`；`4002/4003/4202 → 409`。
+
+---
+
+## 7. 各步施工清单（逐条执行，禁止跨步）
+
+### 7.1 第 1 步：领域模型与错误码
+
+**新增**
+
+| 文件 | 要点 |
+|---|---|
+| `domain/aggregate/product/valueobject/Price.java` | `Long` 分；`of(Long)` 校验 null/≤0 → `PRICE_INVALID`；`minus/compare` 可选 |
+| `domain/aggregate/product/valueobject/Stock.java` | `Integer`；`of(Integer)` 校验 <0 → `STOCK_INVALID`；`deduct(int)` 返回新 `Stock`，不足抛 `STOCK_NOT_ENOUGH` |
+| `common/enums/category/CommonStatusEnum.java` | `ENABLED(1,"启用")/DISABLED(0,"禁用")`，携带 `code`+`message`；`from(Integer)` 非法抛 `STATUS_INVALID` |
+| `common/enums/product/ProductStatusEnum.java` | `DRAFT("DRAFT","草稿")/ON/OFF`，`code` 与落库值、契约值一致；`from(String)` 非法抛 `PRODUCT_STATUS_INVALID` |
+| `common/exception/ProductServiceErrorCode.java` | 见第 6 节全表；`getCode()/getMessage()` |
+| `common/domain/constants/PageConstants.java` | 默认页码/条数 + `MAX_SIZE=100` |
+| `common/domain/response/ApiResponse.java` | 从 `common/api` 迁入，纯字段 |
+| `common/domain/dto/PageResult.java` | 从 `common/api` 迁入 |
+| `common/util/ResponseUtil.java` | `success(data)/success()/error(code,msg)` |
+
+**移动 / 改造（不改签名，只改位置与类型）**
+
+| 从 | 到 |
+|---|---|
+| `domain/model/BaseEntity.java` | `domain/aggregate/BaseEntity.java` |
+| `domain/model/category/Category.java` | `domain/aggregate/category/root/Category.java`（`status: CommonStatusEnum`） |
+| `domain/model/attribute/AttributeTemplate.java` | `domain/aggregate/attribute/root/AttributeTemplate.java`（聚合根改为「属性池」：`name/options/skuDimension + bindings: List<CategoryAttribute>`） |
+| —（新增，**归属待迁**） | `CategoryAttribute`（关系实体：`categoryId/attributeId/required/sort`）——按 D12 应落在 `domain/aggregate/category/entity/`，当前还在 `attribute/entity/`，见 D15 |
+| `domain/model/product/Product.java` | `domain/aggregate/product/root/Product.java`（`status: ProductStatusEnum`） |
+| `domain/model/product/Sku.java` | `domain/aggregate/product/entity/Sku.java`（`price: Price`、`stock: Stock`） |
+| `domain/repository/{Category,AttributeTemplate,Product,Sku}Repository.java` | `domain/aggregate/<聚合>/repository/`（只搬位置，方法签名第 5 步再补） |
+| `common/exception/BizException.java` | 只保留枚举构造；删除 `int` 构造 |
+| `application/config/GlobalExceptionHandler.java` | 换枚举 + 扩 `toStatus` |
+| `client/**` 与 `application/facade/ProductFacadeImpl.java` | 仅改 `ApiResponse/PageResult` 的 import 路径 |
+| `common/exception/ProductServiceErrorCode.java` | `4005` 文案改为「属性名称已存在」（属性池内唯一，不再限定同一类目） |
+
+**测试**：`PriceTest`、`StockTest`（非法入参精确断言 `BizException` 的 `ErrorCode`）。
+
+**DoD**：`domain` 下不再存在 `model` 包；全仓无 `common/api/ErrorCode` 引用；`Sku` 不再有裸 `Long price`。
+
+**验收**：
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+MVN=/opt/homebrew/bin/mvn
+$MVN -o -B -f product-service/pom.xml -DskipTests compile
+$MVN -o -B -f product-service/pom.xml -pl product-service-domain -am test
+```
+
+### 7.2 第 2 步：client 对外契约冻结
+
+| 改动 | 要点 |
+|---|---|
+| `CategoryUpdateRequest` **补 `parentId`** | 语义：`null` = 不改父类目；`0` = 升为顶级；其他 = 改父并触发防环 |
+| 新增 `CategoryAttributeBindRequest` | `{attributeId, required, sort}`；外层 `CategoryAttributesSaveRequest{categoryId, attributes}`，用于 `POST /api/categories/attributes/save`（全量覆盖） |
+| 新增 `CategoryAttributeResponse` | 关系字段 + 属性定义回填（`attributeName/options/skuDimension`），供 `POST /api/categories/attributes/list` |
+| `AttributeTemplateCreateRequest` **去掉 `categoryId`/`required`** | 属性池不再直接属于某个类目（D12）；必填性移到绑定请求里 |
+| `AttributeTemplateResponse` **去掉 `categoryId`/`required`** | 同上 |
+| `AttributeTemplateRepository` 语义变化 | `listByCategoryId` → `findByIds(Collection<Long>)`；按类目查属性改走 `CategoryAttributeRepository` |
+| `ProductFacade.page` **补 `categoryId`** | 可选参数，与 `keyword`/`status` 组合过滤 |
+| `SkuRequest.spec` | 补注释：销售属性组合，格式 `颜色:白;尺码:M` |
+| `ProductResponse.status` | 保持 `String`（D8），由 Converter 转枚举 |
+| 全部 `Request` | 补齐 `@NotBlank/@NotNull/@Min/@Size`，错误码交由 `@Valid` → `PARAM_ERROR` |
+
+**DoD**：§7 的 14 个方法签名与路径全部冻结（**全 POST，无路径变量**），写进 PR 描述；此后任何人改契约必须走评审。
+
+**冻结结果（2026-12-15）**：`ProductFacade` 14 个 `@PostMapping`；Request 11 个（Category 5 / Attribute 2 / Product 3 / Internal 1 共用 `ProductIdRequest`）；Response 5 个（Category / CategoryAttribute / AttributeTemplate / Product / Sku）。`ProductFacadeImpl` 已改为 `@Service` 占位，**在 11 步之前没有 HTTP 入口**（属预期）。
+
+**验收**：`$MVN -o -B -f product-service/pom.xml -pl product-service-client -am -DskipTests compile`
+
+### 7.3 第 3 步：应用编排接口
+
+| 新增 | 方法（只给签名） |
+|---|---|
+| `application/facade/cmd/CategoryCmdFacade` | `Category create(Category)`、`Category update(Long, Category)` |
+| `application/facade/cmd/AttributeTemplateCmdFacade` | `AttributeTemplate create(AttributeTemplate)` |
+| `application/facade/cmd/ProductCmdFacade` | `Product publish(Product)`、`void onShelf(Long)`、`void offShelf(Long)`、`void deductStock(Long skuId, Integer quantity)` |
+| `application/facade/query/CategoryQueryFacade` | `List<CategoryResponse> tree()`、`Category detail(Long)` |
+| `application/facade/query/AttributeTemplateQueryFacade` | `List<AttributeTemplate> list(Long categoryId)` |
+| `application/facade/query/ProductQueryFacade` | `ProductResponse detail(Long)`、`PageResult<ProductResponse> page(...)`、`Sku skuDetail(Long)` |
+
+**DoD**：按 D21，Cmd/Query 签名**直接用 client 的 `Request` / `Response`**（规范 §三.2 把 Facade 与 Cmd/Query 归为同一类对外签名）；**不得**出现 `VO`/`PO`；DomainFacade 及其以下才用 `Domain`。
+
+### 7.4 第 4 步：领域门面与领域服务签名
+
+| 新增 | 内容 |
+|---|---|
+| `application/facade/domain/CategoryDomainFacade` | `create/update/detail/listAll/overwriteAttributes` |
+| `application/facade/domain/AttributeTemplateDomainFacade` | `create/listByCategory` |
+| `application/facade/domain/ProductDomainFacade` | `create/detail/page/onShelf/offShelf/skuDetail/deductStock` |
+| `domain/service/CategoryDomainService` | 静态：`checkNameDuplicate(siblings, name)`、`checkParentEnabled(parent)`、`calculateLevel(parent)`、`validateNoCycle(id, newParentId, Function<Long, Category> loader)` |
+| `domain/service/AttributeTemplateDomainService` | 静态：`checkNameDuplicate(existings, name)`、`validateCategory(category)` |
+| `domain/service/ProductDomainService` | 静态：`validatePublish(product, category, templates)`、`validateOnShelf(product, templates)`、`expandSpecs(Map<String,List<String>>)` → `List<String>` |
+
+**DoD**：`domain/service` 只依赖 `common` 与 `domain`，**不得**出现 `Repository` 注入（规则类无状态、参数由上层传入）。
+
+### 7.5 第 5 步：仓储契约与数据表
+
+| 模块 | 内容 |
+|---|---|
+| `domain/aggregate/*/repository/` | 补方法：`findBy*` 返 `Optional`、集合返空集合不返 null、`update(Long, Consumer<T>)`、`deductStock(Long, Integer)` 返 `boolean` 或 `int` |
+| `infrastructure/db/entity/*PO` | 4 张表 PO，字段与 DDL 一一对应，`createdAt/updatedAt` 用 `Long` |
+| `infrastructure/db/mapper/*Mapper` | **空接口** `extends BaseMapper<*PO>` |
+| `infrastructure/config/MybatisPlusConfig` | 照 user-service |
+| `server/src/main/resources/schema.sql` | 补 3 个唯一索引（见下）+ `sku.status` 默认 1 |
+
+```sql
+CREATE UNIQUE INDEX uk_category_parent_name ON category(parent_id, name);
+CREATE UNIQUE INDEX uk_attribute_name ON attribute(name);
+CREATE UNIQUE INDEX uk_category_attribute ON category_attribute(category_id, attribute_id);
+CREATE INDEX idx_category_attribute_attr ON category_attribute(attribute_id);
+CREATE UNIQUE INDEX uk_sku_product_spec ON sku(product_id, spec);
+```
+
+> D12 生效后表结构变化：`attribute_template` 拆为 **`attribute`**（属性池：`name/options/sku_dimension`）+ **`category_attribute`**（关系：`category_id/attribute_id/required_flag/sort`）。第 5 步按此建表，不要沿用旧 `attribute_template`。
+
+**DoD**：唯一索引存在 → `DuplicateKeyException` → `GlobalExceptionHandler` → 409，形成「先查一次 + 唯一索引兜底」闭环。
+
+**验收**：`$MVN -o -B -f product-service/pom.xml -pl product-service-server -am -DskipTests package` 后起服务，H2 控制台看到 3 个唯一索引。
+
+### 7.6 第 6 步：跨服务能力接口
+
+| 新增 | 内容 |
+|---|---|
+| `domain/ability/user/UserAbility` | `SellerInfo verifySellerEnabled(Long sellerId)` |
+| `domain/aggregate/product/valueobject/SellerInfo`（或 `domain/aggregate/seller/`） | `sellerId/accountId/status`，纯字段 |
+
+**DoD**：`domain` 不出现 `@FeignClient`、不导入 `user-service-client`；异常统一 `SELLER_UNAVAILABLE`（403）。
+
+### 7.7 第 7 步：仓储实现 + 单测
+
+| 新增 | 要点 |
+|---|---|
+| `infrastructure/db/converter/{Category,AttributeTemplate,Product,Sku}POConverter` | `@Mapper(builder=@Builder(disableBuilder=true))` + 静态 `INSTANCE`；`attributes/options` 的 JSON 转换写 `default`/`@AfterMapping`，**禁** `java(...)` |
+| `infrastructure/db/repository/{Category,AttributeTemplate,Product,Sku}RepositoryImpl` | 构造器注入 Mapper；`save` 回填自增主键；`update(id, consumer)` 走差异局部更新 |
+| `SkuRepositoryImpl.deductStock` | MyBatis-Plus `UpdateWrapper.setSql("stock = stock - {0}", qty).ge("stock", qty).eq("status", 1)` → 返回影响行数 > 0，**保持 Mapper 空接口** |
+| 注意（D12 影响） | 属性侧需两个仓储：`AttributeTemplateRepository`（属性池 CRUD）+ `CategoryAttributeRepository`（按 `categoryId` 查绑定、按属性查其绑定类目） |
+| 单测 | 4 个 Converter 单测（覆盖 null 与序列化分支）+ RepositoryImpl Mockito 单测（校验只 set 变化字段） |
+
+**DoD**：全仓无 `updateById(整个po)` 覆盖写；条件更新 SQL 中数量参数化（`{0}`），不拼字符串。
+
+### 7.8 第 8 步：Feign 能力实现 + Token 透传
+
+> **前置**：先完成 G2 的打包动作（见第 8 节），`user-service-client` 装进本地仓库。
+
+| 新增 | 要点 |
+|---|---|
+| `product-service-infrastructure-port/pom.xml` | **只在此模块**加 `user-service-client` 依赖 |
+| `product-service 根 pom.xml` | `dependencyManagement` 补 `user-service-client` 版本；补 mybatis-plus/mapstruct 版本属性 |
+| `infrastructure-port/.../rpc/user/UserProxy` | `@FeignClient` 复用对方 `SellerFacade`（**不要**自己写一套 HTTP） |
+| `infrastructure-port/.../rpc/user/UserRpcConverter` | 把对方的 `ApiResponse` 映射为自己的结果；**禁止**把外部 `ApiResponse` 泄漏到 client/application 层 |
+| `infrastructure-port/.../rpc/user/UserAbilityImpl` | 校验 `code!=0` 与 `status!=1` → 抛 `SELLER_UNAVAILABLE` |
+| `infrastructure-port/.../config/FeignConfig` | `RequestInterceptor` 从 `RequestContextHolder` 取 `Authorization`，**空值不写 header** |
+| `server` 启动类 | `@EnableFeignClients(basePackages = "com.xingyun.training.user.client.facade")` |
+| 单测 | `UserAbilityImplTest` 三例：正常 / 禁用 / 不存在（Mockito） |
+
+**DoD**：`$MVN -f product-service/pom.xml -pl product-service-domain dependency:tree | grep -c user-service-client` 结果为 **0**。
+
+### 7.9 第 9 步：领域门面/服务实现 + 单测
+
+- 3 个 `*DomainFacadeImpl`：单聚合原子能力组合、判空抛 `BizException`、跨聚合字段 `enrich`；
+- 3 个 `*DomainService` 规则体：同级重名 4002、父类目禁用/不存在 4001、成环 4003、必填缺失 4004、无可用 SKU 4103、价格非正 4402；
+- 单测：`CategoryDomainServiceTest`（含成环 3 种路径：自指、指向子孙、已有环）、`ProductDomainServiceTest`、`AttributeTemplateDomainServiceTest`。
+
+### 7.10 第 10 步：Cmd/Query 实现 + Mockito 单测
+
+- `*CmdFacadeImpl` 标 `@Transactional`（**只加在写方法**），多聚合写入同事务；
+- **禁止** `this.xxx()` 自调用（事务代理失效）；
+- Mockito 单测必含副作用阻断：卖家禁用时 `verify(productRepository, never()).save(any())`。
+
+### 7.11 第 11 步：Controller / FacadeImpl 收口 + 并发 test
+
+| 新增 | 要点 |
+|---|---|
+| `application/controller/{Category,AttributeTemplate,Product}Controller` | **只 3 个**（D17）；`@Valid` + `*RequestConverter` / `*VOConverter`，零业务逻辑；内部 SKU 两个接口挂 `ProductController`（无类级前缀，方法写全路径） |
+| `application/domain/request|response/**VO` | 出入参 VO，**不见** `Domain`/`PO` |
+| `application/facade/impl/ProductFacadeImpl` | **删掉 `@RestController`**，只留 `@Service`，薄封装路由到 Cmd/Query；**Controller 只依赖它，不得越层** |
+| `application/converter/{*RequestConverter,*VOConverter,*Converter}` | 静态 `INSTANCE`；100% 单测 |
+| `server/.../StockDeductConcurrencyTest` | `@SpringBootTest` + 内存 H2 + 双 `CountDownLatch` + 10 线程；断言成功 1、失败 9、库内 `stock=0`、异常码 `4202` |
+
+**G3 验收**：
+
+```bash
+$MVN -o -B -f product-service/pom.xml clean test
+```
+
+---
+
+## 8. 门禁与固定命令
+
+### 8.1 环境前置（每次新终端）
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export PATH=$JAVA_HOME/bin:$PATH
+MVN=/opt/homebrew/bin/mvn
+cd /Users/carso/Documents/carso/github/lzu_first_stage
+```
+
+### 8.2 G1 评审门禁（1–6 步完成后）
+
+```bash
+$MVN -o -B -f product-service/pom.xml -DskipTests compile
+$MVN -o -B -f product-service/pom.xml -pl product-service-client -am -DskipTests compile
+```
+
+人工核对 8 条：① domain 零框架 ② client 只依赖 common ③ 无同层互调 ④ VO/Request/Domain/PO 未混用 ⑤ 12 个契约与 PRD 一致 ⑥ `BizException` 只用枚举 ⑦ 唯一索引已加 ⑧ `UserAbility` 未引 Feign。
+
+### 8.3 G2 联调门禁（打包 + 双服务 + 排错）
+
+```bash
+# 1) 打包 client 到本地仓库（关键前置，未做过）
+$MVN -o -B -f user-service/pom.xml -pl user-service-client -am install -DskipTests
+ls /Users/carso/documents/carso/mvnRepo/com/xingyun/training/user-service-client/1.0.0-SNAPSHOT/
+
+# 2) 依赖边界断言：domain 不得看到 user-service-client（输出应为 0）
+$MVN -o -B -f product-service/pom.xml -pl product-service-domain dependency:tree | grep -c user-service-client
+
+# 3) 起 Nacos + H2（本机）
+bash tools/local-infra.sh start
+bash tools/local-infra.sh status
+
+# 4) 起两个服务（两个终端）
+LOCAL_NACOS_DISCOVERY_ENABLED=true \
+NACOS_USERNAME=nacos \
+NACOS_PASSWORD="$(cat "$(bash tools/local-infra.sh path)/nacos-password")" \
+java -jar user-service/user-service-server/target/user-service-server-1.0.0-SNAPSHOT.jar --spring.profiles.active=local
+
+LOCAL_NACOS_DISCOVERY_ENABLED=true \
+NACOS_USERNAME=nacos \
+NACOS_PASSWORD="$(cat "$(bash tools/local-infra.sh path)/nacos-password")" \
+java -jar product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar --spring.profiles.active=local
+```
+
+**三个必现故障（课堂演示「排错」环节）**
+
+| 现象 | 含义 | 讲什么 |
+|---|---|---|
+| `LoadBalancer does not contain an instance for the service user-service` | 503，下游未注册 | Nacos 没注册上 / group 不一致 |
+| 401 | Feign 没透传 `Authorization` | `RequestInterceptor` 缺失或取不到请求上下文 |
+| 403 + `4301` | 卖家被禁用 | 业务拒绝要向上传递，不能吞成 500 |
+
+### 8.4 G3 交付门禁
+
+```bash
+$MVN -o -B -f product-service/pom.xml clean test
+git log --oneline main..HEAD   # 11 个 step commit 即顺序证据
+```
+
+---
+
+## 9. AI 协作协议（课堂模板，每轮照此执行）
+
+### 9.1 五段式 prompt 骨架
+
+```text
+① 身份与约束：你是本项目后端开发，必须遵守 course/lessons/05-DDD与规范.md 与 user-service 样板。
+② 本轮只做第 N 步：只输出【XXX】，不写实现，不越步（第 N+1 步等我确认）。
+③ 输入契约：@相关文件（领域模型 / PRD 片段 / 现有骨架）。
+④ 禁止清单：不写 @Transactional、不改表结构、domain 不许引 Spring、金额只用 Long 分……
+⑤ 交付形状：先给「我的理解 + 我的假设 + 拿不准的 3 个问题」，再给文件清单，最后给验收命令。
+```
+
+### 9.2 三条纠偏话术（现场必演一次「AI 跑偏 → 拉回来」）
+
+1. 「停，先别写代码。把你理解的这条需求复述一遍，并列出你打算自行假设的地方。」
+2. 「你违反了规范第 X 条（引用原文）。只改这一处，其他一行都不要动，改完告诉我改了哪几行。」
+3. 「不要用『应该可以通过』回答。把 mvn 的真实输出贴上来。」
+
+### 9.3 八轮对话剧本（对应 11 步）
+
+| 轮 | 步骤 | 投喂 | 要它产出 | 验收动作 | 典型跑偏 |
+|---|---|---|---|---|---|
+| R0 | 开场 | 规范 + user-service 目录树 + PRD 三条目标 | 分层/命名/测试命令确认表 + 它要问的 3 个问题 | 纠正臆造类名包名 | 直接生成代码 |
+| R1 | ① | PRD 三聚合 + 值对象要求 | 决策表（聚合根/实体/值对象、字段类型、为何 Price 用 Long） | 揪 `double`、揪把 price 塞进 SPU | 自创品牌/促销字段 |
+| R2 | ② | 现有 `ProductFacade` + `SellerFacade` 样板 | 契约冻结清单（补 parentId、补 page.categoryId） | 是否改了别人路径/返回类型 | 改成 `Result<T>`、加 `@RestController` |
+| R3 | ③④⑤⑥ | 前两轮结论 + schema | 只出接口 + 缺的唯一索引 | 签名与 client 一致；domain 零框架 | 顺手把实现写了 |
+| R4 | 打包 | 两个 pom | 精确 pom 片段 + 只在 port 加依赖 + `@EnableFeignClients` | `dependency:tree` 断言 domain 干净 | 依赖加到 domain/application |
+| R5 | ⑦⑧ | PO/Mapper + `SmsProxy` 样板 | Converter/RepositoryImpl/UserProxy/RequestInterceptor | 两个 `ApiResponse` 是否混用；空 token 是否塞 null | 直接返回外部 `ApiResponse` |
+| R6 | ⑨⑩ | 已实现下层 | DomainFacadeImpl + CmdFacadeImpl | 事务位置；有无 `this.` 自调用 | 在 Controller 开事务 |
+| R7 | ⑪ | 契约 + 并发要求 | Controller/VO/Converter + 四层单测 + 10 线程 test | 断言是否真断业务字段；是否 Mock 数据库 | 只断言 `assertNotNull` |
+| R8 | 收口 | `git diff main` | 8 条红线自查表 + 最可能出事的 3 处 | 挑一处让它改，验证「只改这一处」 | 顺手格式化刷屏 |
+
+### 9.4 两段必须原样投屏的 prompt
+
+**R4（打包与边界）**
+
+```text
+目标：让 product-service 能调用 user-service 的 SellerFacade，但跨服务依赖只允许出现在 infrastructure-port。
+约束：
+1) 只改 pom 与必要的配置类，不改任何业务代码；
+2) domain 模块的 pom 不许出现 user-service-client；
+3) 同时给我验证命令（要能看到 domain 的依赖树里没有 user-service-client）；
+4) 先告诉我你打算改哪几个文件、每个文件加什么，等我确认再动手。
+```
+
+**R7（并发测试）**
+
+```text
+目标：为 deductStock(skuId, quantity) 写一个 @SpringBootTest + H2 的并发测试，证明 stock=1 时 10 线程只有 1 个成功。
+约束：
+1) 严禁 Mock 数据库、严禁改断言凑绿；
+2) 必须两个 CountDownLatch（起跑 + 等齐），必须用 AtomicInteger 统计成功/失败；
+3) 断言三件事：成功=1、失败=9、库里 stock=0，且失败必须是 ErrorCode.STOCK_NOT_ENOUGH；
+4) 先给我测试思路和你认为会失败的地方，我确认后再写文件。
+```
+
+---
+
+## 10. 课堂 90 分钟剧本（6 幕）
+
+| 幕 | 时间 | 屏幕 | 你做什么 | 学生带走 |
+|---|---|---|---|---|
+| 0 | 课前 15 分钟 | 三个终端 | 环境变量、`local-infra.sh start`、双服务起来、client 已 install | 端口/进程就绪 |
+| 1 | 0–12 | `git log --graph` | 从最新 main 拉 `week2/<姓名>`；讲清周五交什么 | 分支从哪来、commit 怎么拆 |
+| 2 | 12–32 | 骨架 vs user-service 对照 + 8 条红线 | **让 AI 当评审员**：两轮对话产出差异清单与契约冻结清单，一行实现都不写 | 契约冻结点 |
+| 3 | 32–50 | 三终端 + `dependency:tree` | 打包 client → 只在 port 引用 → UserAbility/UserProxy/RequestInterceptor → 双服务 Nacos → 造 401/403/503 | 污染只到 port 层 |
+| 4 | 50–70 | 逐层文件树 | 只做「类目（增/树/改父防环）」+「内部扣库存」两条线 | 每层一个「生成→挑错→跑测试」循环 |
+| 5 | 70–82 | `course/demos/w2-interactive-demo.html` 的 t3/t4 | 先跑「先查后改」版本 → `stock=-1`；改条件更新 → 1 成功 9 拦截 | 超卖是看得见的 |
+| 6 | 82–90 | PR 模板 + 作业卡 | 拆 commit 推上去、写 PR 描述、发作业卡 | 明晚该干什么 |
+
+> 不要现场敲 11 步全部。**预演分支 + 现场只改 4 个点**（pom 依赖、Feign 拦截器、条件更新 SQL、并发测试），其余用 `git log` / `git checkout` 展示。
+
+---
+
+## 11. 打包与跨服务要点（第 8 步详解）
+
+1. **为什么必须打包**：服务间不能调 Controller，只能复用对方的 `client` 契约包；`SellerFacade` 上已有 `@FeignClient(name = "user-service")`，product 只是复用契约 + 由 Nacos 解析地址。
+2. **打包命令**：`$MVN -f user-service/pom.xml -pl user-service-client -am install -DskipTests`（`-am` 会连带安装 `user-service-common`）。
+3. **依赖只加在 port**：`product-service-infrastructure-port/pom.xml`；根 pom 的 `dependencyManagement` 补版本。
+4. **Feign 扫描**：`@EnableFeignClients(basePackages = "com.xingyun.training.user.client.facade")`——对方包名不是自己的，必须显式指定。
+5. **两个 `ApiResponse` 不是同一个类**（`…user.common.domain.response.ApiResponse` vs `…product.common.domain.response.ApiResponse`）：`UserProxy` 必须显式映射，禁止直接向上返回。
+6. **Token 透传**：`RequestInterceptor` 从 `RequestContextHolder` 取 `Authorization`，空值不写 header；product 的 `WebMvcConfig` 拦 `/api/**` 与 `/internal/**`，所以 W3 的 pay 调它也要带 token。
+7. **Nacos 双环境**：课堂用本机（group `LZU_LOCAL`，`LOCAL_NACOS_DISCOVERY_ENABLED=true`）；`test-lz` 是**发布到测试环境**用的（集群内 DNS，namespace `test`，group `DEFAULT_GROUP`）。product 需补一份 `bootstrap-test-lz.yml`，Data ID 改 `product-service.yml`。
+8. **条件更新**：`UPDATE sku SET stock = stock - ? WHERE id = ? AND stock >= ? AND status = 1`；影响行数 0 时必须**先判存在性**区分 4201 / 4202，禁止静默 `return false`。
+
+---
+
+## 12. 风险与降级预案
+
+| 风险 | 触发 | 降级方案 |
+|---|---|---|
+| `mvn install` 拉不到依赖 | 内网 nexus / 外网抖动 | 本地仓库 12G，多数依赖已在；课前 `-o` 预跑一遍；真挂则贴「已成功安装」录屏 + 讲原理 |
+| Nacos 起不来（首次需下载 2.5.5） | 无外网 | `UserProxy` 用 `url=` 直连 8081，只讲注册发现作用 + 控制台截图 |
+| `test-lz` 不可达 | 课堂不在集群网内 | 明确话术：课堂走本机 Nacos，`test-lz` 是发布环境 |
+| 端口冲突 | 8081/8082 被占 | `lsof -i :8082` 先清；或 `--server.port` 临时改 |
+| 编译期 MapStruct + Lombok 顺序错 | 缺 `lombok-mapstruct-binding` | 典型「AI 写对了但 Maven 配错」教学点：编译过但字段不映射 |
+| 时间超支 | 幕 4 想写全 12 接口 | 只做两条竖切，其余划到作业 |
+
+---
+
+## 13. 附录：关键文件索引
+
+| 用途 | 路径 |
+|---|---|
+| 规范（唯一权威顺序） | `course/lessons/05-DDD与规范.md` §五.3 |
+| W2 周计划 | `course/weeks/W2-商品域与跨服务调用.md` |
+| 商品域速查 | `course/lessons/02-商品域.md` |
+| 商品 PRD | `product-service/docs/PRD.md` |
+| 样板工程 | `user-service/`（尤其 `SellerFacade`、`SellerRepositoryImpl`、`SmsProxy`） |
+| 待补骨架 | `product-service/product-service-application/.../ProductFacadeImpl.java` |
+| 建表脚本 | `product-service/product-service-server/src/main/resources/schema.sql` |
+| 测试环境配置 | `user-service/.../bootstrap-test-lz.yml` |
+| 本机基础设施 | `tools/local-infra.sh`、`tools/README.md` |
+| 交互演示页 | `course/demos/w2-interactive-demo.html`（t1 建树 / t2 防环 / t3 并发 / t4 Nacos 排障） |
+| S1 录音转写 | `/Users/carso/Downloads/需求评审、骨架补齐指南与数据结构回收.txt` |
+
