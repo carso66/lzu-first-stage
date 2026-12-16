@@ -1,20 +1,22 @@
 package com.xingyun.training.product.application.converter;
 
+import com.xingyun.training.product.application.domain.request.category.CategoryAttributeBindVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryAttributesListRequestVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryAttributesSaveRequestVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryUpdateRequestVO;
 import com.xingyun.training.product.client.request.CategoryAttributeBindRequest;
+import com.xingyun.training.product.client.request.CategoryAttributesListRequest;
+import com.xingyun.training.product.client.request.CategoryAttributesSaveRequest;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
-import com.xingyun.training.product.domain.aggregate.category.entity.CategoryAttribute;
-import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
 
-import java.util.List;
-
 /**
- * <p> @description 类目入参转换器：Request -> Domain，按 D21 在 CmdFacadeImpl 内使用；
- * <p> 静态 INSTANCE，禁止 componentModel=spring（§三）。
+ * <p> @description 类目 HTTP 入参转换器：RequestVO -> client Request（§三 Controller 层）；
+ * <p> 只做字段搬运，不做业务校验——校验由 @Valid 与领域层负责。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -26,23 +28,27 @@ public interface CategoryRequestConverter {
     CategoryRequestConverter INSTANCE = Mappers.getMapper(CategoryRequestConverter.class);
 
     /**
-     * 新增类目请求转领域对象：level / status 由领域门面补齐。
+     * 新增类目 VO 转 client Request。
      */
-    Category toDomain(CategoryCreateRequest request);
+    CategoryCreateRequest toRequest(CategoryCreateRequestVO vo);
 
     /**
-     * 修改类目请求转领域对象：null 字段表示不修改。
+     * 修改类目 VO 转 client Request。
      */
-    Category toDomain(CategoryUpdateRequest request);
+    CategoryUpdateRequest toRequest(CategoryUpdateRequestVO vo);
 
     /**
-     * 绑定项转关系实体：categoryId 由领域门面统一回填。
+     * 绑定项 VO 转 client Request。
      */
-    @Mapping(target = "categoryId", ignore = true)
-    CategoryAttribute toDomain(CategoryAttributeBindRequest request);
+    CategoryAttributeBindRequest toRequest(CategoryAttributeBindVO vo);
 
     /**
-     * 批量绑定项转关系实体列表。
+     * 覆盖保存 VO 转 client Request（含绑定项列表）。
      */
-    List<CategoryAttribute> toAttributeList(List<CategoryAttributeBindRequest> requests);
+    CategoryAttributesSaveRequest toRequest(CategoryAttributesSaveRequestVO vo);
+
+    /**
+     * 属性列表查询 VO 转 client Request。
+     */
+    CategoryAttributesListRequest toRequest(CategoryAttributesListRequestVO vo);
 }

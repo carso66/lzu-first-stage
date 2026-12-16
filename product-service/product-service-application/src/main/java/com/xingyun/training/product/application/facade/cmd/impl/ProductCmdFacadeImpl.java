@@ -1,7 +1,6 @@
 package com.xingyun.training.product.application.facade.cmd.impl;
 
 import com.xingyun.training.product.application.converter.ProductConverter;
-import com.xingyun.training.product.application.converter.ProductRequestConverter;
 import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
@@ -59,7 +58,7 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     @Transactional(rollbackFor = Exception.class)
     public ProductResponse create(ProductCreateRequest request) {
         userAbility.verifySellerEnabled(currentSellerId());
-        Product product = ProductRequestConverter.INSTANCE.toDomain(request);
+        Product product = ProductConverter.INSTANCE.toDomain(request);
         Category category = categoryDomainFacade.getById(request.getCategoryId(), true);
         ProductDomainService.validatePublish(product, category, requiredAttributeNames(category));
         Product saved = productDomainFacade.create(product);

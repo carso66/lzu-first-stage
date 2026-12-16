@@ -1,5 +1,11 @@
 package com.xingyun.training.product.application.facade;
 
+import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
+import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
+import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
+import com.xingyun.training.product.application.facade.query.AttributeTemplateQueryFacade;
+import com.xingyun.training.product.application.facade.query.CategoryQueryFacade;
+import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.AttributeTemplateCreateRequest;
 import com.xingyun.training.product.client.request.AttributeTemplateListRequest;
@@ -19,13 +25,14 @@ import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.domain.dto.PageResult;
 import com.xingyun.training.product.common.domain.response.ApiResponse;
+import com.xingyun.training.product.common.util.ResponseUtil;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 /**
- * <p> @description 商品 Facade 实现：仅 @Service，薄封装转发到 Cmd/Query Facade，
- * <p> 不加 @RestController（HTTP 入口由第 11 步的 Controller 承担）。
+ * <p> @description 商品 Facade 实现：**只 @Service 不加 @RestController**（HTTP 入口在 Controller），
+ * <p> 每个方法只做「路由到 Cmd/Query + ApiResponse 包装」，零业务逻辑（§三.1）。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -33,79 +40,142 @@ import java.util.List;
 @Service
 public class ProductFacadeImpl implements ProductFacade {
 
-    private static final String TODO = "TODO: W2 第 9-11 步实现";
+    private final CategoryCmdFacade categoryCmdFacade;
+    private final CategoryQueryFacade categoryQueryFacade;
+    private final AttributeTemplateCmdFacade attributeTemplateCmdFacade;
+    private final AttributeTemplateQueryFacade attributeTemplateQueryFacade;
+    private final ProductCmdFacade productCmdFacade;
+    private final ProductQueryFacade productQueryFacade;
 
+    public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade,
+                             CategoryQueryFacade categoryQueryFacade,
+                             AttributeTemplateCmdFacade attributeTemplateCmdFacade,
+                             AttributeTemplateQueryFacade attributeTemplateQueryFacade,
+                             ProductCmdFacade productCmdFacade,
+                             ProductQueryFacade productQueryFacade) {
+        this.categoryCmdFacade = categoryCmdFacade;
+        this.categoryQueryFacade = categoryQueryFacade;
+        this.attributeTemplateCmdFacade = attributeTemplateCmdFacade;
+        this.attributeTemplateQueryFacade = attributeTemplateQueryFacade;
+        this.productCmdFacade = productCmdFacade;
+        this.productQueryFacade = productQueryFacade;
+    }
+
+    /**
+     * 新增类目。
+     */
     @Override
     public ApiResponse<CategoryResponse> createCategory(CategoryCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 新增类目");
+        return ResponseUtil.success(categoryCmdFacade.create(request));
     }
 
+    /**
+     * 修改类目。
+     */
     @Override
     public ApiResponse<CategoryResponse> updateCategory(CategoryUpdateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 修改类目");
+        return ResponseUtil.success(categoryCmdFacade.update(request));
     }
 
+    /**
+     * 类目树。
+     */
     @Override
     public ApiResponse<List<CategoryResponse>> categoryTree() {
-        throw new UnsupportedOperationException(TODO + " - 类目树");
+        return ResponseUtil.success(categoryQueryFacade.tree());
     }
 
+    /**
+     * 覆盖保存类目属性。
+     */
     @Override
     public ApiResponse<List<CategoryAttributeResponse>> saveCategoryAttributes(
             CategoryAttributesSaveRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 保存类目属性");
+        return ResponseUtil.success(categoryCmdFacade.saveAttributes(request));
     }
 
+    /**
+     * 查询类目已挂载属性。
+     */
     @Override
     public ApiResponse<List<CategoryAttributeResponse>> listCategoryAttributes(
             CategoryAttributesListRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 类目属性列表");
+        return ResponseUtil.success(categoryQueryFacade.listAttributes(request));
     }
 
+    /**
+     * 新增属性。
+     */
     @Override
     public ApiResponse<AttributeTemplateResponse> createAttributeTemplate(
             AttributeTemplateCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 新增属性");
+        return ResponseUtil.success(attributeTemplateCmdFacade.create(request));
     }
 
+    /**
+     * 属性池列表。
+     */
     @Override
     public ApiResponse<List<AttributeTemplateResponse>> listAttributeTemplates(
             AttributeTemplateListRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 属性池列表");
+        return ResponseUtil.success(attributeTemplateQueryFacade.list(request));
     }
 
+    /**
+     * 发布商品。
+     */
     @Override
     public ApiResponse<ProductResponse> createProduct(ProductCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 发布商品");
+        return ResponseUtil.success(productCmdFacade.create(request));
     }
 
+    /**
+     * 商品详情。
+     */
     @Override
     public ApiResponse<ProductResponse> detail(ProductIdRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 商品详情");
+        return ResponseUtil.success(productQueryFacade.detail(request));
     }
 
+    /**
+     * 商品分页。
+     */
     @Override
     public ApiResponse<PageResult<ProductResponse>> page(ProductPageRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 商品分页");
+        return ResponseUtil.success(productQueryFacade.page(request));
     }
 
+    /**
+     * 上架。
+     */
     @Override
     public ApiResponse<Void> onShelf(ProductIdRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 上架");
+        productCmdFacade.onShelf(request);
+        return ResponseUtil.success();
     }
 
+    /**
+     * 下架。
+     */
     @Override
     public ApiResponse<Void> offShelf(ProductIdRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 下架");
+        productCmdFacade.offShelf(request);
+        return ResponseUtil.success();
     }
 
+    /**
+     * 内部 SKU 查询。
+     */
     @Override
     public ApiResponse<SkuResponse> getSku(SkuDetailRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 内部 SKU 查询");
+        return ResponseUtil.success(productQueryFacade.skuDetail(request));
     }
 
+    /**
+     * 内部扣库存。
+     */
     @Override
     public ApiResponse<Boolean> deductStock(StockDeductRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 扣库存");
+        return ResponseUtil.success(productCmdFacade.deductStock(request));
     }
 }

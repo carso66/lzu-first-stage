@@ -1,7 +1,6 @@
 package com.xingyun.training.product.application.facade.cmd.impl;
 
 import com.xingyun.training.product.application.converter.AttributeTemplateConverter;
-import com.xingyun.training.product.application.converter.AttributeTemplateRequestConverter;
 import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.client.request.AttributeTemplateCreateRequest;
@@ -32,7 +31,7 @@ public class AttributeTemplateCmdFacadeImpl implements AttributeTemplateCmdFacad
     @Transactional(rollbackFor = Exception.class)
     public AttributeTemplateResponse create(AttributeTemplateCreateRequest request) {
         AttributeTemplate saved = attributeTemplateDomainFacade.create(
-                AttributeTemplateRequestConverter.INSTANCE.toDomain(request));
+                AttributeTemplateConverter.INSTANCE.toDomain(request));
         return AttributeTemplateConverter.INSTANCE.toResponse(saved);
     }
 }

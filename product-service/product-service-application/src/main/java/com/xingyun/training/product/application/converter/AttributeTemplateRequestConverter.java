@@ -1,13 +1,15 @@
 package com.xingyun.training.product.application.converter;
 
+import com.xingyun.training.product.application.domain.request.attribute.AttributeTemplateCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.attribute.AttributeTemplateListRequestVO;
 import com.xingyun.training.product.client.request.AttributeTemplateCreateRequest;
-import com.xingyun.training.product.domain.aggregate.attribute.root.AttributeTemplate;
+import com.xingyun.training.product.client.request.AttributeTemplateListRequest;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.factory.Mappers;
 
 /**
- * <p> @description 属性池入参转换器：Request -> Domain。
+ * <p> @description 属性池 HTTP 入参转换器：RequestVO -> client Request。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -19,7 +21,12 @@ public interface AttributeTemplateRequestConverter {
     AttributeTemplateRequestConverter INSTANCE = Mappers.getMapper(AttributeTemplateRequestConverter.class);
 
     /**
-     * 新增属性请求转领域对象：skuDimension 缺省值由领域服务补齐。
+     * 新增属性 VO 转 client Request。
      */
-    AttributeTemplate toDomain(AttributeTemplateCreateRequest request);
+    AttributeTemplateCreateRequest toRequest(AttributeTemplateCreateRequestVO vo);
+
+    /**
+     * 属性池列表 VO 转 client Request。
+     */
+    AttributeTemplateListRequest toRequest(AttributeTemplateListRequestVO vo);
 }

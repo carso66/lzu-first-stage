@@ -1,21 +1,23 @@
 package com.xingyun.training.product.application.converter;
 
+import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductIdRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductPageRequestVO;
+import com.xingyun.training.product.application.domain.request.product.SkuDetailRequestVO;
+import com.xingyun.training.product.application.domain.request.product.SkuRequestVO;
+import com.xingyun.training.product.application.domain.request.product.StockDeductRequestVO;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductIdRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
+import com.xingyun.training.product.client.request.SkuDetailRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
-import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
-import com.xingyun.training.product.domain.aggregate.product.root.Product;
-import com.xingyun.training.product.domain.aggregate.product.valueobject.Price;
-import com.xingyun.training.product.domain.aggregate.product.valueobject.Stock;
-import org.mapstruct.AfterMapping;
+import com.xingyun.training.product.client.request.StockDeductRequest;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
-import org.mapstruct.Mapping;
-import org.mapstruct.MappingTarget;
 import org.mapstruct.factory.Mappers;
 
 /**
- * <p> @description 商品入参转换器：Request -> Domain；金额与库存在这里变成值对象，
- * <p> 非法值由 Price.of / Stock.of 抛 4402 / 4403，禁止在业务代码里手写校验文案。
+ * <p> @description 商品 HTTP 入参转换器：RequestVO -> client Request（含 SKU 列表）。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -27,26 +29,32 @@ public interface ProductRequestConverter {
     ProductRequestConverter INSTANCE = Mappers.getMapper(ProductRequestConverter.class);
 
     /**
-     * 发布请求转商品聚合：状态由领域门面置为 DRAFT。
+     * 发布商品 VO 转 client Request（SKU 列表逐项转换）。
      */
-    @Mapping(target = "status", ignore = true)
-    Product toDomain(ProductCreateRequest request);
+    ProductCreateRequest toRequest(ProductCreateRequestVO vo);
 
     /**
-     * SKU 入参转实体：price / stock 由 AfterMapping 包装成值对象。
+     * SKU VO 转 client Request。
      */
-    @Mapping(target = "price", ignore = true)
-    @Mapping(target = "stock", ignore = true)
-    @Mapping(target = "productId", ignore = true)
-    @Mapping(target = "status", ignore = true)
-    Sku toDomain(SkuRequest request);
+    SkuRequest toRequest(SkuRequestVO vo);
 
     /**
-     * 把 Long / Integer 入参包装成值对象：价格非正抛 4402，库存为负抛 4403。
+     * 商品 id VO 转 client Request。
      */
-    @AfterMapping
-    default void fillSkuValueObjects(SkuRequest request, @MappingTarget Sku sku) {
-        sku.setPrice(Price.of(request.getPrice()));
-        sku.setStock(Stock.of(request.getStock()));
-    }
+    ProductIdRequest toRequest(ProductIdRequestVO vo);
+
+    /**
+     * 分页 VO 转 client Request。
+     */
+    ProductPageRequest toRequest(ProductPageRequestVO vo);
+
+    /**
+     * 内部 SKU 查询 VO 转 client Request。
+     */
+    SkuDetailRequest toRequest(SkuDetailRequestVO vo);
+
+    /**
+     * 内部扣库存 VO 转 client Request。
+     */
+    StockDeductRequest toRequest(StockDeductRequestVO vo);
 }

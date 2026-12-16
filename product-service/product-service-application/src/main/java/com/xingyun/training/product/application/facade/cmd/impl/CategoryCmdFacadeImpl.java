@@ -2,7 +2,6 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 
 import com.xingyun.training.product.application.converter.CategoryAttributeConverter;
 import com.xingyun.training.product.application.converter.CategoryConverter;
-import com.xingyun.training.product.application.converter.CategoryRequestConverter;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
@@ -47,7 +46,7 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CategoryResponse create(CategoryCreateRequest request) {
-        Category saved = categoryDomainFacade.create(CategoryRequestConverter.INSTANCE.toDomain(request));
+        Category saved = categoryDomainFacade.create(CategoryConverter.INSTANCE.toDomain(request));
         return CategoryConverter.INSTANCE.toResponse(saved);
     }
 
@@ -57,7 +56,7 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public CategoryResponse update(CategoryUpdateRequest request) {
-        Category updated = categoryDomainFacade.update(CategoryRequestConverter.INSTANCE.toDomain(request));
+        Category updated = categoryDomainFacade.update(CategoryConverter.INSTANCE.toDomain(request));
         return CategoryConverter.INSTANCE.toResponse(updated);
     }
 
@@ -71,7 +70,7 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
         categoryDomainFacade.getById(request.getCategoryId(), false);
         List<CategoryAttribute> attributes = request.getAttributes() == null
                 ? List.of()
-                : CategoryRequestConverter.INSTANCE.toAttributeList(request.getAttributes());
+                : CategoryConverter.INSTANCE.toAttributeList(request.getAttributes());
         List<Long> attributeIds = attributes.stream()
                 .map(CategoryAttribute::getAttributeId)
                 .filter(Objects::nonNull)
