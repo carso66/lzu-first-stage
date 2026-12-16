@@ -1,13 +1,4 @@
 spring:
-  cloud:
-    nacos:
-      discovery:
-        enabled: ${LOCAL_NACOS_DISCOVERY_ENABLED:false}
-        server-addr: ${LOCAL_NACOS_SERVER_ADDR:127.0.0.1:8848}
-        username: ${NACOS_USERNAME:}
-        password: ${NACOS_PASSWORD:}
-        group: LZU_LOCAL
-        ip: 127.0.0.1
   datasource:
     url: ${LOCAL_H2_URL:jdbc:h2:mem:mall_user;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE}
     driver-class-name: org.h2.Driver

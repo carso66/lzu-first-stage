@@ -1,0 +1,17 @@
+spring:
+  cloud:
+    nacos:
+      config:
+        enabled: false
+        import-check:
+          enabled: false
+      discovery:
+        enabled: true
+        server-addr: ${W2_NACOS_SERVER_ADDR:10.21.221.128:8848}
+        namespace: '220250946451'
+        group: DEFAULT_GROUP
+        ip: ${NACOS_INSTANCE_IP:}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+  config:
+    import: classpath:bootstrap-local.yml
