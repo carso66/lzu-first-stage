@@ -155,6 +155,8 @@ class W1UserIntegrationTest {
 
         // Act
         JsonNode detail = success(request(HttpMethod.GET, sellerPath, token, null));
+        JsonNode accountDetail = success(request(HttpMethod.GET,
+                "/api/sellers/account/" + seller.path("accountId").asLong(), token, null));
         JsonNode updated = success(request(HttpMethod.PUT, sellerPath, token, Map.of("shopName", "NewShopW1")));
         success(request(HttpMethod.PUT, sellerPath + "/status", token, Map.of("status", 0)));
         JsonNode page = success(request(HttpMethod.GET, "/api/sellers/page?keyword=NewShopW1&status=0",
@@ -164,6 +166,8 @@ class W1UserIntegrationTest {
         assertEquals("SELLER", login.path("role").asText());
         assertEquals(seller.path("accountId"), login.path("accountId"));
         assertEquals("OriginalShopW1", detail.path("shopName").asText());
+        assertEquals(seller.path("sellerId"), accountDetail.path("sellerId"));
+        assertEquals(seller.path("accountId"), accountDetail.path("accountId"));
         assertEquals("139****0005", detail.path("phone").asText());
         assertEquals("NewShopW1", updated.path("shopName").asText());
         assertEquals(account, updated.path("name").asText());

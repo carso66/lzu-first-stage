@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
-@FeignClient(name = "user-service", contextId = "sellerFacade")
+@FeignClient(name = "user-service", contextId = "sellerFacade", url = "${app.user-service.url:}")
 public interface SellerFacade {
 
     /** 注册。 */
@@ -34,6 +34,10 @@ public interface SellerFacade {
     /** 查询详情。 */
     @GetMapping(UserApiConstants.SELLER_DETAIL)
     ApiResponse<SellerResponse> detail(@PathVariable("sellerId") Long sellerId);
+
+    /** 按关联账号 ID 查询卖家详情，供跨服务校验卖家身份使用。 */
+    @GetMapping(UserApiConstants.SELLER_BY_ACCOUNT_ID)
+    ApiResponse<SellerResponse> detailByAccountId(@PathVariable("accountId") Long accountId);
 
     /** 分页查询。 */
     @GetMapping(UserApiConstants.SELLER_PAGE)

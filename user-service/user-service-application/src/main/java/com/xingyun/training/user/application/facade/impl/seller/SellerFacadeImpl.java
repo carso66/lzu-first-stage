@@ -42,6 +42,12 @@ public class SellerFacadeImpl implements SellerFacade {
         return ResponseUtil.success(sellerQueryFacade.detail(sellerId));
     }
 
+    /** 按关联账号 ID 查询卖家详情。 */
+    @Override
+    public ApiResponse<SellerResponse> detailByAccountId(Long accountId) {
+        return ResponseUtil.success(sellerQueryFacade.detailByAccountId(accountId));
+    }
+
     /** 分页查询。 */
     @Override
     public ApiResponse<PageResult<SellerResponse>> page(int page, int size, String keyword, Integer status) {
