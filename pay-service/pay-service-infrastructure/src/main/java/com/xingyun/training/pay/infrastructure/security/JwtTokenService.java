@@ -35,7 +35,7 @@ public class JwtTokenService implements TokenService {
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(String.valueOf(loginUser.getAccountId()))
-                .claim("userId", loginUser.getUserId())
+                .claim("identityId", loginUser.getIdentityId())
                 .claim("role", loginUser.getRole())
                 .claim("name", loginUser.getName())
                 .issuedAt(new Date(now))
@@ -47,9 +47,9 @@ public class JwtTokenService implements TokenService {
     @Override
     public LoginUser parse(String token) {
         Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-        Object userId = claims.get("userId");
+        Object identityId = claims.get("identityId");
         return new LoginUser(Long.valueOf(claims.getSubject()),
-                userId == null ? null : ((Number) userId).longValue(),
+                identityId == null ? null : ((Number) identityId).longValue(),
                 claims.get("role", String.class),
                 claims.get("name", String.class));
     }

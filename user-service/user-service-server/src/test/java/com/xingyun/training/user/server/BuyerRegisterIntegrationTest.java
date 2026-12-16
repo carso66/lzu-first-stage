@@ -78,6 +78,7 @@ class BuyerRegisterIntegrationTest {
         String token = loginBody.path("data").path("token").asText();
         assertFalse(token.isBlank());
         assertEquals(accountId, loginBody.path("data").path("accountId").asLong());
+        assertEquals(buyerId, loginBody.path("data").path("identityId").asLong());
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);

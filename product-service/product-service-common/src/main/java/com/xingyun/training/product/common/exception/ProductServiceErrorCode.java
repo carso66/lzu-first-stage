@@ -31,7 +31,7 @@ public enum ProductServiceErrorCode {
     SKU_NOT_FOUND(4201, "SKU 不存在"),
     STOCK_NOT_ENOUGH(4202, "库存不足"),
 
-    SELLER_UNAVAILABLE(4301, "卖家不存在或已禁用"),
+    SELLER_UNAVAILABLE(4301, "当前身份不是卖家或卖家已禁用"),
 
     STATUS_INVALID(4401, "状态值非法"),
     PRICE_INVALID(4402, "价格必须为正整数（单位：分）"),

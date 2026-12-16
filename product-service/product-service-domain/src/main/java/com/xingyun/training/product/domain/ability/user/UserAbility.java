@@ -15,7 +15,7 @@ public interface UserAbility {
     /**
      * 校验卖家是否存在且处于启用状态；不存在或已禁用统一抛 SELLER_UNAVAILABLE（4301 / HTTP 403）。
      *
-     * @param sellerId 卖家 id，取自当前登录上下文
+     * @param sellerId 卖家身份 id，取自当前登录上下文的 identityId
      * @return 卖家快照值对象
      */
     SellerInfo verifySellerEnabled(Long sellerId);

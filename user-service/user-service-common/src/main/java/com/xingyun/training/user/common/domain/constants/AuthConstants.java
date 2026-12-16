@@ -18,8 +18,8 @@ public final class AuthConstants {
     public static final String HTTP_METHOD_OPTIONS = "OPTIONS";
     /** JSON 响应类型 */
     public static final String CONTENT_TYPE_JSON_UTF8 = "application/json;charset=UTF-8";
-    /** JWT claim：用户 id */
-    public static final String CLAIM_USER_ID = "userId";
+    /** JWT claim：身份 id（买家 id 或卖家 id，由 role 区分类型） */
+    public static final String CLAIM_IDENTITY_ID = "identityId";
     /** JWT claim：角色 */
     public static final String CLAIM_ROLE = "role";
     /** JWT claim：名称 */

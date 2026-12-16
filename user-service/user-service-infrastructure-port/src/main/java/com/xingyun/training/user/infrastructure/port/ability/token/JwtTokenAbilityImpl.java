@@ -1,6 +1,7 @@
 package com.xingyun.training.user.infrastructure.port.ability.token;
 
 import com.xingyun.training.user.common.domain.constants.AuthConstants;
+import com.xingyun.training.user.common.enums.account.UserTypeEnum;
 import com.xingyun.training.user.domain.ability.AbilityConstants;
 import com.xingyun.training.user.domain.ability.token.TokenAbility;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
@@ -45,15 +46,16 @@ public class JwtTokenAbilityImpl implements TokenAbility {
     }
 
     /**
-     * 签发 JWT：subject=accountId，claims 带 userId/role/name/exp。
+     * 签发 JWT：subject=accountId，claims 带 identityId/role/name/exp。
      */
     @Override
     public String issue(UserContext userContext) {
         long now = System.currentTimeMillis();
         return Jwts.builder()
                 .subject(String.valueOf(userContext.getAccountId()))
-                .claim(AuthConstants.CLAIM_USER_ID, userContext.getUserId())
-                .claim(AuthConstants.CLAIM_ROLE, userContext.getRole())
+                .claim(AuthConstants.CLAIM_IDENTITY_ID, userContext.getIdentityId())
+                .claim(AuthConstants.CLAIM_ROLE,
+                        userContext.getRole() == null ? null : userContext.getRole().name())
                 .claim(AuthConstants.CLAIM_NAME, userContext.getName())
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + Duration.ofMinutes(expireMinutes).toMillis()))
@@ -71,11 +73,12 @@ public class JwtTokenAbilityImpl implements TokenAbility {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        Object userId = claims.get(AuthConstants.CLAIM_USER_ID);
+        Object identityId = claims.get(AuthConstants.CLAIM_IDENTITY_ID);
+        String roleValue = claims.get(AuthConstants.CLAIM_ROLE, String.class);
         return new UserContext(
                 Long.valueOf(claims.getSubject()),
-                userId == null ? null : ((Number) userId).longValue(),
-                claims.get(AuthConstants.CLAIM_ROLE, String.class),
+                identityId == null ? null : ((Number) identityId).longValue(),
+                roleValue == null ? null : UserTypeEnum.from(roleValue),
                 claims.get(AuthConstants.CLAIM_NAME, String.class)
         );
     }

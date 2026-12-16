@@ -11,6 +11,7 @@ import com.xingyun.training.product.client.request.ProductIdRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.enums.product.ProductStatusEnum;
+import com.xingyun.training.product.common.enums.user.UserTypeEnum;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.model.LoginUser;
@@ -29,6 +30,7 @@ import java.util.Objects;
 /**
  * <p> @description 商品写操作门面：跨服务卖家校验、跨聚合必填属性装配、发布/上下架状态流转在这里编排；
  * <p> 校验规则本身仍在 ProductDomainService，本类只负责取数与事务边界。
+ * <p> 发布权限依据登录上下文中的身份类型 {@link UserTypeEnum} 判定。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -52,12 +54,16 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     }
 
     /**
-     * 发布商品：卖家启用（4301）-> 类目启用（4001）-> 必填属性（4004）-> SKU/价格/库存（4103/4402/4403）-> 落库 DRAFT。
+     * 发布商品：SELLER 身份（4301）-> 卖家启用（4301）-> 类目启用（4001）-> 必填属性（4004）-> SKU/价格/库存（4103/4402/4403）-> 落库 DRAFT。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ProductResponse create(ProductCreateRequest request) {
-        userAbility.verifySellerEnabled(currentSellerId());
+        LoginUser loginUser = currentLoginUser();
+        if (loginUser.getRole() != UserTypeEnum.SELLER) {
+            throw new BizException(ProductServiceErrorCode.SELLER_UNAVAILABLE);
+        }
+        userAbility.verifySellerEnabled(loginUser.getIdentityId());
         Product product = ProductConverter.INSTANCE.toDomain(request);
         Category category = categoryDomainFacade.getById(request.getCategoryId(), true);
         ProductDomainService.validatePublish(product, category, requiredAttributeNames(category));
@@ -98,14 +104,14 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     }
 
     /**
-     * 当前卖家 id 取自登录上下文（Token 解析后写入 ThreadLocal）；缺失按 401 拒绝。
+     * 当前登录上下文（Token 解析后写入 ThreadLocal）；缺失按 401 拒绝。
      */
-    private Long currentSellerId() {
+    private LoginUser currentLoginUser() {
         LoginUser loginUser = UserContext.get();
-        if (loginUser == null || loginUser.getUserId() == null) {
+        if (loginUser == null || loginUser.getIdentityId() == null) {
             throw new BizException(ProductServiceErrorCode.UNAUTHORIZED);
         }
-        return loginUser.getUserId();
+        return loginUser;
     }
 
     /**

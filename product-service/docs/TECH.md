@@ -8,6 +8,8 @@
 | 2026-12-15 | 1.0.1 | 训练项目组 | 方案内审：属性与类目由「属性挂在类目下」修正为「属性池 + 类目侧关系实体」 |
 | 2026-12-15 | 1.0.2 | 训练项目组 | 二轮评审：时序补齐 Facade 层、控制器收敛为 3 个、解绑改为 update 批量、查询统一 POST JSON |
 | 2026-12-15 | 1.0.3 | 训练项目组 | 三轮评审：取消 PUT，14 个接口全部 POST；路径动词化，路径变量收进 body |
+| 2026-12-16 | 1.0.4 | 训练项目组 | 登录上下文字段语义修正：`userId` 更名为 `identityId`（卖家 id / 买家 id，由 `role` 区分）；发布商品补「仅 SELLER 身份可发布」校验（非卖家 4301），再做卖家启用校验 |
+| 2026-12-16 | 1.0.5 | 训练项目组 | 身份类型改为枚举判定：product-common 定义 `UserTypeEnum` 镜像 user-service-common 的同名枚举，`LoginUser.role` 持枚举，发布校验比较 `UserTypeEnum.SELLER`，移除硬编码字符串 |
 
 ## 1. 术语
 
@@ -26,6 +28,7 @@
 - 类目：新增、修改（含改父级防成环）、树查询、**批量关联/解绑属性**（一次 update 全量覆盖）。
 - 属性：属性池新增、属性池列表（支持关键字）。
 - 商品：发布（SPU + 至少 1 个 SKU）、详情、分页、上架、下架。
+ - 身份约束：一个账号只有一个身份（`BUYER` 或 `SELLER`），Token 中 `identityId` 为该身份的 id（买家 id 或卖家 id），不是账号 id；商品发布仅允许 `SELLER` 身份。
 - 交易支撑（供 W3 支付域）：内部 SKU 查询、内部库存扣减（条件更新防超卖）。
 - 鉴权：除健康检查与 Swagger 外，`/api/**` 与 `/internal/**` 全部校验 Bearer Token。
 - **不做**：品牌管理、营销促销价/优惠券、多仓库存中心、SKU 组合矩阵自动生成、图片/富文本存储、分布式事务、Redis 分布式锁。
@@ -45,8 +48,10 @@
 flowchart TD
     A["卖家提交发布请求<br/>名称 / 类目 / 属性值 / SKU 列表"] --> B{"登录态有效?"}
     B -->|"否"| B1["401 未登录"]
-    B -->|"是"| C{"卖家存在且启用?<br/>UserAbility → Feign"}
-    C -->|"否"| C1["403 卖家不可用（4301）"]
+    B -->|"是"| B2{"当前身份是 SELLER?<br/>取 LoginUser.role"}
+    B2 -->|"否（如 BUYER）"| C1["403 非卖家身份（4301）"]
+    B2 -->|"是"| C{"该卖家存在且启用?<br/>identityId → UserAbility → Feign"}
+    C -->|"否"| C1
     C -->|"是"| D{"类目存在且启用?"}
     D -->|"否"| D1["404 类目不存在（4001）"]
     D -->|"是"| E{"该类目必填属性是否全部非空?"}
@@ -98,6 +103,7 @@ flowchart TD
 - 属性：属性池内名称唯一（4005）。
 - 绑定：同一类目不能重复绑定同一属性（唯一索引 `uk_category_attribute`）；**保存语义为全量覆盖**——请求体即该类目最终的属性集合，未出现的属性即视为解绑（支持批量解绑）。
 - 商品：类目必须存在且启用；该类目下所有 `required = true` 的属性必须全部填写且非空（4004）；至少 1 个 SKU；价格为正整数分（4402）；库存非负（4403）；发布后状态 `DRAFT`。
+ - 发布权限：仅 `role = SELLER` 的登录身份可发布商品，`BUYER` 身份即使携带有效 Token 也不得发布（4301）；卖家校验使用 `identityId`（卖家 id），不得使用 `accountId`。
 - 上架：复检类目启用、必填属性齐全、至少 1 个启用且库存 >= 0 的 SKU（4103）。
 - 库存：扣减必须基于当前库存原子校验，扣减后不得为负（4202）。
 
@@ -294,9 +300,13 @@ sequenceDiagram
     PC->>PF: createProduct(request)
     PF->>CF: publish(request)
     Note over CF: @Transactional（本地事务）
-    CF->>UA: verifySellerEnabled(sellerId)
+    CF->>CF: 校验 LoginUser.role == SELLER
+    alt 非卖家身份（如 BUYER）
+        CF-->>S: 403 4301
+    else 卖家身份
+        CF->>UA: verifySellerEnabled(identityId)
     Note over UA,US: Nacos 服务发现 + RequestInterceptor 透传 Authorization
-    UA->>US: GET /api/sellers/{sellerId}
+        UA->>US: GET /api/sellers/{identityId}
     alt 卖家不存在 / 禁用
         US-->>CF: 失败或 status=0
         CF-->>S: 403 4301
@@ -321,6 +331,7 @@ sequenceDiagram
                 PC-->>S: 200
             end
         end
+    end
     end
 ```
 
@@ -435,6 +446,9 @@ sequenceDiagram
 ### 8.6 Nacos + OpenFeign Token 透传
 
 - `product-service` 只通过 `domain/ability/UserAbility` 依赖卖家校验能力，`infrastructure-port` 提供 `UserAbilityImpl` 与 `UserProxy`；
+- 登录 Token 由 user-service 签发：`subject = accountId`，claims 包含 `identityId`（买家 id 或卖家 id）、`role`、`name`；product 解析后写入 `LoginUser(accountId, identityId, role, name)`，跨服务契约字段不再使用语义含糊的 `userId`；
+ - 身份类型枚举：user-service 在 `user-service-common` 提供 `UserTypeEnum`（`BUYER` / `SELLER`）；遵循 DDD 依赖方向，product 的 Application 层不得直接依赖 user-service 包，因此在 `product-service-common` 定义同值本地枚举 [UserTypeEnum]，token 中的 `role` 按枚举名称传输，解析时转为本地枚举，`LoginUser.role` 与发布校验均使用枚举而不再使用硬编码字符串；
+ - 发布商品先从 `LoginUser` 校验 `role = SELLER`，再把 `identityId` 作为 `sellerId` 调用 `verifySellerEnabled`；`BUYER` 身份直接抛 4301，不发起 Feign 调用；
 - `user-service-client` 依赖**只加在** `infrastructure-port`，`domain` 模块依赖树中不得出现；
 - Feign 默认不带当前请求头，需 `RequestInterceptor` 从 `RequestContextHolder` 读取 `Authorization` 并写入 `RequestTemplate`（空值不写）；
 - `@EnableFeignClients(basePackages = "com.xingyun.training.user.client.facade")`；
@@ -500,7 +514,7 @@ sequenceDiagram
 | 4103 | 商品没有可售 SKU | 400 |
 | 4201 | SKU 不存在 | 404 |
 | 4202 | 库存不足 | 409 |
-| 4301 | 卖家不存在或已禁用 | 403 |
+| 4301 | 当前身份不是卖家，或卖家不存在/已禁用 | 403 |
 | 4401 | 状态值非法 | 400 |
 | 4402 | 价格必须为正整数（分） | 400 |
 | 4403 | 库存不能为负数 | 400 |
@@ -512,7 +526,7 @@ sequenceDiagram
 | 0 枚举与值对象 | `Price`/`Stock` 非法入参、`ProductStatusEnum.from` 合法/未传/非法 | 纯 JUnit 5 |
 | 1 Converter | `Domain ↔ PO`、`Domain → DTO`，覆盖 null 与 `attributes`/`options` 序列化 | 纯 JUnit 5，禁止 Mock，目标 100% |
 | 2 DomainService | 同级重名 4002、父级不存在/禁用 4001、成环 4003（自指/子孙/已有环）、必填缺失 4004、无可用 SKU 4103 | 纯 JUnit 5 |
-| 3 Repository / Facade 编排 | `Consumer` 局部更新只 set 变化字段；属性覆盖保存的 diff 计算；卖家禁用时 `verify(productRepository, never())` | JUnit 5 + Mockito |
+| 3 Repository / Facade 编排 | `Consumer` 局部更新只 set 变化字段；属性覆盖保存的 diff 计算；买家身份发布被 4301 拦截且无下游调用；卖家禁用时 `verify(productRepository, never())` | JUnit 5 + Mockito |
 | 4 集成 | 类目树 1 次 SQL、批量绑定/解绑生效、发布校验、条件更新扣库存、Token 拦截、POST 查询接口 | `@SpringBootTest` + H2（禁止 Mock 数据库） |
 
 并发用例：预置 `stock = 1`，10 线程 + 双 `CountDownLatch` 同时扣 1，断言成功 1 次、失败 9 次（均为 4202）、库内 `stock = 0`。

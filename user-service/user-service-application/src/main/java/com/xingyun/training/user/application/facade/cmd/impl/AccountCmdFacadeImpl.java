@@ -6,6 +6,8 @@ import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
+import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.request.account.CreateAccountRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
@@ -40,22 +42,28 @@ import java.util.Objects;
 public class AccountCmdFacadeImpl implements AccountCmdFacade {
 
     private final AccountDomainFacade accountDomainFacade;
+    private final BuyerDomainFacade buyerDomainFacade;
+    private final SellerDomainFacade sellerDomainFacade;
     private final PasswordAbilityProvider passwordAbilityProvider;
     private final TokenAbilityProvider tokenAbilityProvider;
     private final SmsAbility smsAbility;
 
     public AccountCmdFacadeImpl(AccountDomainFacade accountDomainFacade,
+                                BuyerDomainFacade buyerDomainFacade,
+                                SellerDomainFacade sellerDomainFacade,
                                 PasswordAbilityProvider passwordAbilityProvider,
                                 TokenAbilityProvider tokenAbilityProvider,
                                 SmsAbility smsAbility) {
         this.accountDomainFacade = accountDomainFacade;
+        this.buyerDomainFacade = buyerDomainFacade;
+        this.sellerDomainFacade = sellerDomainFacade;
         this.passwordAbilityProvider = passwordAbilityProvider;
         this.tokenAbilityProvider = tokenAbilityProvider;
         this.smsAbility = smsAbility;
     }
 
     /**
-     * 密码登录：查账号 -> 校验状态/密码 -> 签发 token。
+     * 密码登录：查账号 -> 校验状态/密码 -> 按角色解析身份 id -> 签发 token。
      */
     @Override
     public LoginResponse login(LoginRequest request) {
@@ -65,16 +73,38 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         AccountDomainService.checkLogin(account, request.getPassword(), passwordAbility);
 
         AccountInfo info = account.getAccountInfo();
-        UserContext userContext = new UserContext(account.getId(), account.getId(),
-                info.getRole().name(), info.getName());
+        UserTypeEnum role = resolveRole(info);
+        Long identityId = resolveIdentityId(account, role);
+        UserContext userContext = new UserContext(account.getId(), identityId,
+                role, info.getName());
         TokenAbility tokenAbility = tokenAbilityProvider.getDefault();
         LoginResponse response = new LoginResponse();
         response.setToken(tokenAbility.issue(userContext));
         response.setAccountId(account.getId());
-        response.setUserId(account.getId());
-        response.setRole(info.getRole().name());
+        response.setIdentityId(identityId);
+        response.setRole(role.name());
         response.setName(info.getName());
         return response;
+    }
+
+    /**
+     * 一个账号只有一个身份：BUYER 对应买家，SELLER 对应卖家。
+     */
+    private UserTypeEnum resolveRole(AccountInfo info) {
+        if (info == null || info.getRole() == null) {
+            throw new BizException(UserServiceErrorCode.ROLE_INVALID);
+        }
+        return info.getRole();
+    }
+
+    /**
+     * 按账号角色定位身份 id：买家取 buyer.id，卖家取 seller.id。
+     */
+    private Long resolveIdentityId(Account account, UserTypeEnum role) {
+        return switch (role) {
+            case BUYER -> buyerDomainFacade.getByAccountId(account.getId()).getId();
+            case SELLER -> sellerDomainFacade.getByAccountId(account.getId()).getId();
+        };
     }
 
     /**

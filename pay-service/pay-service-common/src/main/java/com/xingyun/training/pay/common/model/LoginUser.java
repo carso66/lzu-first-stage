@@ -13,7 +13,8 @@ import lombok.NoArgsConstructor;
 @Data @NoArgsConstructor @AllArgsConstructor
 public class LoginUser {
     private Long accountId;
-    private Long userId;
+    /** 身份 id：role=SELLER 时为卖家 id，role=BUYER 时为买家 id */
+    private Long identityId;
     private String role;
     private String name;
 }

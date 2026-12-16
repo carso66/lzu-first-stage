@@ -25,7 +25,7 @@ public class UserAbilityImpl implements UserAbility {
     }
 
     /**
-     * 卖家不存在或已禁用统一抛 SELLER_UNAVAILABLE（4301 / HTTP 403）。
+     * 卖家不存在或已禁用统一抛 SELLER_UNAVAILABLE（4301 / HTTP 403）；非卖家身份在门面层已拦截。
      */
     @Override
     public SellerInfo verifySellerEnabled(Long sellerId) {

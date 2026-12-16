@@ -4,8 +4,11 @@ import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
+import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
+import com.xingyun.training.user.common.enums.account.UserTypeEnum;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
@@ -33,13 +36,16 @@ class AccountCmdFacadeImplAuthTest {
     private static final long ACCOUNT_ID = 1L;
 
     private final AccountDomainFacade accountDomainFacade = mock(AccountDomainFacade.class);
+    private final BuyerDomainFacade buyerDomainFacade = mock(BuyerDomainFacade.class);
+    private final SellerDomainFacade sellerDomainFacade = mock(SellerDomainFacade.class);
     private final PasswordAbilityProvider passwordAbilityProvider = mock(PasswordAbilityProvider.class);
     private final TokenAbilityProvider tokenAbilityProvider = mock(TokenAbilityProvider.class);
     private final SmsAbility smsAbility = mock(SmsAbility.class);
     private final PasswordAbility passwordAbility = mock(PasswordAbility.class);
 
     private final AccountCmdFacadeImpl facade = new AccountCmdFacadeImpl(
-            accountDomainFacade, passwordAbilityProvider, tokenAbilityProvider, smsAbility);
+            accountDomainFacade, buyerDomainFacade, sellerDomainFacade,
+            passwordAbilityProvider, tokenAbilityProvider, smsAbility);
 
     @AfterEach
     void tearDown() {
@@ -76,7 +82,7 @@ class AccountCmdFacadeImplAuthTest {
     void changePasswordShouldRejectWhenOperatingOthersAccount() {
         // Arrange
         ChangePasswordRequest request = changePasswordRequest();
-        UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "李四"));
+        UserContextHolder.set(new UserContext(2L, 2L, UserTypeEnum.BUYER, "李四"));
 
         // Act
         BizException ex = assertThrows(BizException.class,
@@ -91,7 +97,7 @@ class AccountCmdFacadeImplAuthTest {
     void changePasswordShouldDelegateWhenSelfOperation() {
         // Arrange
         ChangePasswordRequest request = changePasswordRequest();
-        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "BUYER", "张三"));
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, UserTypeEnum.BUYER, "张三"));
         when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
 
         // Act
@@ -118,7 +124,7 @@ class AccountCmdFacadeImplAuthTest {
     @Test
     void updateStatusShouldRejectWhenOperatingOthersAccount() {
         // Arrange
-        UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "李四"));
+        UserContextHolder.set(new UserContext(2L, 2L, UserTypeEnum.BUYER, "李四"));
 
         // Act
         BizException ex = assertThrows(BizException.class,
@@ -132,7 +138,7 @@ class AccountCmdFacadeImplAuthTest {
     @Test
     void updateStatusShouldRejectInvalidStatus() {
         // Arrange
-        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "BUYER", "张三"));
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, UserTypeEnum.BUYER, "张三"));
 
         // Act
         BizException ex = assertThrows(BizException.class,
@@ -146,7 +152,7 @@ class AccountCmdFacadeImplAuthTest {
     @Test
     void updateStatusShouldDelegateWhenSelfOperation() {
         // Arrange
-        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "BUYER", "张三"));
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, UserTypeEnum.BUYER, "张三"));
 
         // Act
         facade.updateStatus(ACCOUNT_ID, UserStatusEnum.DISABLED.getCode());

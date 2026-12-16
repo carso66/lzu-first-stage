@@ -4,6 +4,7 @@ import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.client.facade.AccountFacade;
 import com.xingyun.training.user.client.facade.BuyerFacade;
+import com.xingyun.training.user.common.enums.account.UserTypeEnum;
 import com.xingyun.training.user.domain.ability.token.TokenAbility;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ class UserServiceApplicationTests {
     void tokenAbilityIssueAndParseRoundTrip() {
         // Arrange
         TokenAbility tokenAbility = applicationContext.getBean(TokenAbilityProvider.class).getDefault();
-        UserContext origin = new UserContext(100L, 100L, "BUYER", "张三");
+        UserContext origin = new UserContext(100L, 200L, UserTypeEnum.BUYER, "张三");
 
         // Act
         String token = tokenAbility.issue(origin);
@@ -62,8 +63,8 @@ class UserServiceApplicationTests {
         assertNotNull(token);
         assertFalse(token.isBlank());
         assertEquals(100L, parsed.getAccountId());
-        assertEquals(100L, parsed.getUserId());
-        assertEquals("BUYER", parsed.getRole());
+        assertEquals(200L, parsed.getIdentityId());
+        assertEquals(UserTypeEnum.BUYER, parsed.getRole());
         assertEquals("张三", parsed.getName());
     }
 }

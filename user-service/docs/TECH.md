@@ -6,6 +6,8 @@
 |---|---|-------|------------------------------------|
 | 2026-11-28 | 1.0.0 | 训练项目组 | 初始化                                |
 | 2026-12-09 | 1.1.0 | 郑楚鑫   | S1 需求评审：补需求边界四对齐、卖家注册业务流程图、卖家注册时序图 |
+| 2026-12-16 | 1.2.0 | 训练项目组 | 登录上下文身份语义修正：`userId` 更名为 `identityId`，按账号角色解析买家 id / 卖家 id 写入 Token（一个账号仅一个身份） |
+| 2026-12-16 | 1.2.1 | 训练项目组 | `UserContext.role` 改为 user-service-common 的 `UserTypeEnum` 枚举，JWT role claim 按枚举名称存取 |
 
 ## 1. 术语
 
@@ -130,8 +132,9 @@ flowchart TD
         → AccountDomainFacade.getByAccount
           → AccountRepository.findByAccount
         → Account.verifyPassword(BCrypt)
+        → 按 account.role 解析身份：BUYER → BuyerDomainFacade.getByAccountId → buyerId；SELLER → SellerDomainFacade.getByAccountId → sellerId
         → TokenAbility.issue(UserContext)
-      ← LoginResponse(token, accountId, role, name)
+      ← LoginResponse(token, accountId, identityId, role, name)
 
 ### 6.2 注册买家
 
@@ -421,7 +424,9 @@ sequenceDiagram
 
 ### 8.2 Token
 
-- JWT HS256；claims：accountId、userId、role、name、exp。
+- 一个账号只有一个身份（`BUYER` 或 `SELLER`）：`subject = accountId`，`identityId` 为对应身份 id（买家 id 或卖家 id），`role` 标明身份类型；
+- `role` 在服务内部与 token 解析后均为 user-service-common 的 `UserTypeEnum` 枚举，JWT 中按其名称序列化；product 侧不直接依赖该枚举，而是在自身 common 定义同名镜像枚举；
+- JWT HS256；claims：accountId(subject)、identityId、role、name、exp。
 - 本地密钥在 bootstrap-local.yml 中配置。dev 从 Nacos 或部署环境传入，至少 32 字节。
 - TokenAbility 接口在 domain/ability/token；JwtTokenAbilityImpl 实现在 infrastructure-port/ability/token。
 - TokenInterceptor 拦截 `/api/**` 并校验 Authorization: Bearer；白名单：登录（`/api/accounts/login`）、短信验证码（`/api/accounts/sms-code`）、买家注册（`/api/buyers/register`）、卖家注册（`/api/sellers/register`）；健康检查、Swagger、H2 console 不在 `/api/**` 下默认放行。

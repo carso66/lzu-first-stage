@@ -11,6 +11,7 @@ import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.enums.category.CommonStatusEnum;
 import com.xingyun.training.product.common.enums.product.ProductStatusEnum;
+import com.xingyun.training.product.common.enums.user.UserTypeEnum;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.model.LoginUser;
@@ -43,7 +44,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * <p> @description 单元测试：ProductCmdFacadeImplTest，重点验证「卖家校验失败时不得落库」的副作用阻断；
- * <p> 卖家 id 取自 LoginUser（Token 上下文），测试里用 UserContext 显式设置。
+ * <p> 卖家身份 id 取自 LoginUser.identityId（Token 上下文），测试里用 UserContext 显式设置。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -68,7 +69,7 @@ class ProductCmdFacadeImplTest {
 
     @BeforeEach
     void setUpLoginContext() {
-        UserContext.set(new LoginUser(ACCOUNT_ID, SELLER_ID, "SELLER", "演示卖家"));
+        UserContext.set(new LoginUser(ACCOUNT_ID, SELLER_ID, UserTypeEnum.SELLER, "演示卖家"));
     }
 
     @AfterEach
@@ -142,7 +143,7 @@ class ProductCmdFacadeImplTest {
     }
 
     @Test
-    void createShouldVerifySellerWithLoginContextId() {
+    void createShouldVerifySellerWithLoginIdentityId() {
         // Arrange
         when(userAbility.verifySellerEnabled(SELLER_ID)).thenReturn(sellerInfo());
         when(categoryDomainFacade.getById(CATEGORY_ID, true)).thenReturn(category(false));
@@ -154,6 +155,36 @@ class ProductCmdFacadeImplTest {
         // Assert
         verify(userAbility).verifySellerEnabled(SELLER_ID);
         verify(productDomainFacade).create(any(Product.class));
+    }
+
+    @Test
+    void createShouldRejectBuyerIdentity() {
+        // Arrange：买家身份（即使账号/身份 id 存在）不得发布商品，且不触发任何下游调用
+        UserContext.set(new LoginUser(ACCOUNT_ID, 99L, UserTypeEnum.BUYER, "演示买家"));
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> facade.create(createRequest(Map.of(), 9900L, 3)));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.SELLER_UNAVAILABLE.getCode(), ex.getCode());
+        verifyNoInteractions(userAbility, categoryDomainFacade,
+                attributeTemplateDomainFacade, productDomainFacade);
+    }
+
+    @Test
+    void createShouldThrowUnauthorizedWhenIdentityIdMissing() {
+        // Arrange：有登录上下文但缺少身份 id
+        UserContext.set(new LoginUser(ACCOUNT_ID, null, UserTypeEnum.SELLER, "演示卖家"));
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> facade.create(createRequest(Map.of(), 9900L, 3)));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.UNAUTHORIZED.getCode(), ex.getCode());
+        verifyNoInteractions(userAbility, categoryDomainFacade,
+                attributeTemplateDomainFacade, productDomainFacade);
     }
 
     @Test
