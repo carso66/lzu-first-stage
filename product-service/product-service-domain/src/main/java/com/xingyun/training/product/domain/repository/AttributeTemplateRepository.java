@@ -12,7 +12,16 @@ import java.util.Optional;
  * @date : 2026-11-28
  **/
 public interface AttributeTemplateRepository {
+
     Optional<AttributeTemplate> findById(Long id);
+
     List<AttributeTemplate> listByCategoryId(Long categoryId);
+
+    /** 查询全部属性模板（供列表查询）。 */
+    List<AttributeTemplate> findAll();
+
+    /** 同一类目下是否已存在同名属性。 */
+    boolean existsByCategoryIdAndName(Long categoryId, String name);
+
     AttributeTemplate save(AttributeTemplate template);
 }

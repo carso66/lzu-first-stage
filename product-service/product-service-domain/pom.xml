@@ -10,6 +10,7 @@
     </parent>
     <artifactId>product-service-domain</artifactId>
     <dependencies>
+        <!-- 领域层零 Spring / 零 MyBatis，仅依赖 common 与 lombok -->
         <dependency><groupId>com.xingyun.training</groupId><artifactId>product-service-common</artifactId></dependency>
         <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>

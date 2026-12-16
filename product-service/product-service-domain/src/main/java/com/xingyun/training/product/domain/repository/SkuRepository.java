@@ -11,7 +11,15 @@ import java.util.Optional;
  * @date : 2026-11-28
  **/
 public interface SkuRepository {
+
     Optional<Sku> findById(Long id);
+
     Sku save(Sku sku);
+
+    /**
+     * 条件更新扣减库存：UPDATE sku SET stock = stock - quantity WHERE id = ? AND stock >= ? AND status = 1。
+     *
+     * @return 影响行数 &gt; 0 表示扣减成功
+     */
     boolean deductStock(Long skuId, int quantity);
 }
