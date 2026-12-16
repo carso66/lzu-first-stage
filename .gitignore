@@ -9,3 +9,9 @@ logs/
 *.trace.db
 .env
 .local/
+
+# 忽略 W1-课堂回讲 文件夹及其内部所有内容
+user-service/docs/W1-课堂回讲/
+
+# 忽略 output
+output
