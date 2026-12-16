@@ -85,7 +85,7 @@
 
 | 对象 | 状态 | 变化 |
 |---|---|---|
-| 类目 | `1` 启用 / `0` 禁用 | 禁用后不能作为新父级、不能用于新发布/上架 |
+| 类目 | `1` 启用 / `0` 禁用 | 新增固定启用，CreateRequest 不接收无效 `status` 字段；修改仅接受 0/1；禁用后不能作为新父级、不能用于新发布/上架 |
 | 商品 | `DRAFT` 草稿 / `ON` 已上架 / `OFF` 已下架 | 发布写 `DRAFT`；草稿或已下架通过复检转 `ON`；下架写 `OFF` |
 | SKU | `1` 启用 / `0` 禁用 | 发布请求显式携带 `status` 且仅允许 0/1；DRAFT 可包含禁用 SKU，上架时另验至少 1 个启用 SKU；扣至 0 保留启停状态 |
 
@@ -106,6 +106,8 @@
 
 - 商品名、SKU 规格描述必须在领域层执行非 `null`、非空白校验并 `trim`；数据库字段均设为非空，不能只依赖 Bean Validation 或数据库非空约束。
 - Controller 对请求体使用 `@Valid`，SKU 列表必须级联校验且每个元素非 `null`；`skus=[null]`、空列表、空价格、负库存等均在进入写编排前或领域校验时以 400 拒绝，不得出现 NPE/500。`Long price` 从契约上禁止小数，JSON 反序列化失败同样按 400 处理。
+- Spring MVC 使用的同一个 `ObjectMapper` 必须显式禁用 `DeserializationFeature.ACCEPT_FLOAT_AS_INT`，防止 Jackson 默认把 `price=9900.9`、`stock=1.9`、`quantity=1.9` 静默截断为整数后通过领域校验；禁用后产生的类型解析异常统一映射为 400。
+- 属性模板名称与类目名称一样，在领域边界先 `trim` 再查重和保存，避免“颜色”与“ 颜色 ”形成视觉同名模板；分页统一要求 `page>=1`、`1<=size<=100`，越界返回 400，禁止负 size 关闭分页或超大 size 拖垮批量 SKU 查询。
 - 领域校验是最终写入防线，避免其他调用方绕过 Controller 后写入空白名称或非法规格。
 
 ## 5. 分层结构与关键类
@@ -184,14 +186,14 @@ product-service
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| id / product_id | bigint / bigint | 主键 / 所属商品 |
+| id / product_id | bigint / bigint | 主键 / 所属商品（非空，外键关联 `product.id`） |
 | spec | varchar(128) | 规格描述，非空；领域层额外禁止空白字符串 |
 | price | bigint | 单价（分），`Price` 校验 |
 | stock | int | 剩余件数，`Stock` 校验 |
 | status | tinyint | 启停，默认 1 |
 | created_at / updated_at / version | — | 审计与版本 |
 
-索引 `idx_sku_product(product_id)`。
+索引 `idx_sku_product(product_id)`。增加 `fk_sku_product(product_id → product.id)`（`ON DELETE RESTRICT`），与“只通过 Product 聚合新增 SKU”共同防止孤儿 SKU；测试不得绕过商品直接插入无归属 SKU。
 
 ## 7. 核心流程
 
@@ -302,7 +304,9 @@ sequenceDiagram
 1. `CategoryCmdFacadeImpl.update` 开启本地事务，在同一事务内完成目标类目读取、父级/防环/重名校验、当前节点更新以及全部后代层级更新。
 2. 当前节点与后代节点任一更新失败、唯一约束冲突或运行时异常，整棵子树的修改全部回滚，禁止出现仅部分节点层级被平移的状态。
 3. Repository 仅更新实际变化字段和 `updatedAt`，不得把整棵树的旧快照通过 `updateById` 全字段覆盖；同名并发冲突仍由 `uk_category_parent_name` 兜底。
-4. 集成测试必须模拟“当前节点已更新、某个后代更新失败”，断言当前节点与全部后代的 `parentId` / `level` 均保持修改前的值。
+4. **仅加事务不能防止并发写偏斜成环**。事务内收集目标节点、候选父链与受影响子树的 ID，按 ID 统一排序执行 `SELECT ... FOR UPDATE`，避免交换父级时交叉等待；锁定后基于最新父链重新执行防环和父级启用校验。若锁定后的父链集合发生变化，则回滚并有界重试，禁止继续使用锁定前快照落库。
+5. 集成测试必须模拟“当前节点已更新、某个后代更新失败”，断言当前节点与全部后代的 `parentId` / `level` 均保持修改前的值。
+6. 并发测试必须覆盖 A→B 与 B→A 交换父级、并发移动父子节点、修改父级与禁用父级交错：最终不得成环或保留禁用父级，树查询中节点不得因互相挂接且无根而消失。
 
 ### 7.4 内部条件更新扣库存（防超卖）
 
@@ -444,10 +448,11 @@ CI 应使用隔离 Maven 仓库或等价的干净容器执行上述命令。缺�
 | 枚举、值对象与 JsonUtils | `Price`/`Stock` 的 null、0、负数；0 元拒绝；`CommonStatus`/`ProductStatus` 合法值与非法值（如 99）精确抛错；合法/非法/空 JSON 分支 |
 | Converter（纯 JUnit） | 所有 Request/VO/Domain/PO Converter 直接调用 MapStruct `INSTANCE`，覆盖 null、空集合、状态、`options`/`attributes`、SKU 与值对象包装/解包；行与分支覆盖均达到 100% |
 | DomainService / DomainFacade | 类目成环 4003、同级重名 4002、类目/属性不存在、缺必填 4004、名称/规格空白、无可用 SKU 上架拦截、扣减数量、SKU 不存在 4201 |
-| Repository（Mockito + H2） | Consumer/语义更新只写变化字段，无变化不打 UPDATE；商品/SKU 主键回填；类目与属性唯一约束兜底；禁止绕过 Product 聚合新增孤儿 SKU |
+| Repository（Mockito + H2） | Consumer/语义更新只写变化字段，无变化不打 UPDATE；商品/SKU 主键回填；类目与属性唯一约束兜底；SKU 外键拒绝孤儿数据，新增 SKU 只经 Product 聚合 |
 | CmdFacade（Mockito） | 非卖家 403、卖家禁用 403、用户服务故障 503；失败时 `productDomainFacade` **never** 被调用且事务内无商品写入；成功路径的编排顺序和返回值 |
 | 本地事务集成 | 第二个 SKU 插入失败时 SPU 与已插 SKU 全回滚；第 N 个后代层级更新失败时类目当前节点及全部后代保持原值；上下架失败保持原状态 |
-| HTTP 与鉴权 | 无 Token 访问 `/api/**`、`/internal/**` 为 401；空白商品名、`skus=[null]`、非法枚举、小数价格、错误 JSON、非数字路径 ID 均为 400 且无数据库写入 |
+| 类目并发 | 两线程交换父级、并发移动父子节点、修改父级与禁用父级交错；验证统一顺序行锁与锁定后复检，最终不成环、不使用禁用父级且节点不会从树中消失 |
+| HTTP 与鉴权 | 无 Token 访问 `/api/**`、`/internal/**` 为 401；空白商品名、`skus=[null]`、非法枚举、错误 JSON、非数字路径 ID 均为 400 且无数据库写入；确认 `ACCEPT_FLOAT_AS_INT=false`，小数价格、库存和扣减数量不得被截断接受 |
 | SKU 契约状态矩阵 | DRAFT/OFF/ON × SKU 0/1 × stock 0/1：查询始终返回 `productStatus/status/available` 正确值；只有 ON + SKU 启用 + 库存充足允许扣减，其余按 4201/4202 精确拒绝 |
 | 上下架与扣减竞态 | 通过商品行锁验证：下架先提交则扣减拒绝；扣减先提交则下架随后生效；不得出现下架提交后仍开始的新扣减 |
 | 10 线程并发（`@SpringBootTest` + H2） | 预置真实 ON 商品与启用 SKU `stock=1`，双 `CountDownLatch` 同时开跑：恰 1 成功、9 个 4202、库内 stock=0；非预期异常在主线程失败，等待必须有超时 |
