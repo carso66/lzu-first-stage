@@ -35,13 +35,13 @@
 | G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
 | 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | `c3faf1e` |
 | 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | `042beef` |
-| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅；双服务 401/403/503 待第 11 步 HTTP 入口就绪后补 | — |
+| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅、HTTP 入口已就绪（14 路径）；双服务 401/403/503 待联调 | — |
 | 9 | 领域门面/服务实现 + 单测 | ✅ 已完成 2026-12-16 | 3 个 DomainFacadeImpl + 3 个规则体；新增 67 个单测；全量 134 绿 | `a7e6637` |
 | 10 | Cmd/Query 实现 + Mockito 单测 | ✅ 已完成 2026-12-16 | 6 个 FacadeImpl + 7 个转换器；新增 28 个单测；全量 162 绿 | `378b2f1` |
-| 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
+| 11 | Controller / FacadeImpl 收口 + 并发 test | ✅ 已完成 2026-12-16 | 3 Controller / 18 VO / 3 VOConverter；14 条路径与契约 0 差异；10 线程并发 1 成功 9×4202；全量 194 绿 | `b7417dc` |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 11 步（Controller / FacadeImpl 收口 + 并发 test，见 7.11）**。第 1–10 步、G1 已完成，G2 剩端到端联调（HTTP 入口在第 11 步就绪后补）。
+**下一步：G2 补齐（本机 Nacos + 双服务 401/403/503 联调）→ G3 交付门禁（`clean test` + 两张图 + PR）**。第 1–11 步、G1 已完成。
 
 ---
 
@@ -152,6 +152,10 @@
 | D36 | 覆盖保存属性时「属性不存在」怎么判 | 用 `findByIds(请求 id)` 的返回数量 < 去重后的请求 id 数量 → 404（TECH §6.2），错误码沿用通用 `NOT_FOUND`（与 D28 一致），不新增属性专属码 | TECH §6.2 + D28 | 已定 |
 | D37 | MapStruct 的 `unmappedTarget` 警告怎么处理 | **保留为警告**，不设 `ReportingPolicy.IGNORE`：`id/createdAt/updatedAt/version` 由仓储回填、`level/attributes` 由领域门面补，忽略策略会掩盖真正的漏映射 | 教学点：编译能过 ≠ 字段映射对 | 已定 |
 | D38 | 「卖家禁用时不落库」断言对象换成谁 | 按第 10 步分层改写为 `verify(productDomainFacade, never()).create(any())`，并追加 `verifyNoInteractions(categoryDomainFacade)` 证明卖家校验先于类目查询；7.10 原写的 `productRepository` 是第 7 步的分层口径 | 分层变化 + TECH §6.3 时序 | 已定（已同步 7.10 记录） |
+| D39 | 转换器三分工的命名 | 对齐规范 §三.2：`*RequestConverter` = **RequestVO → Request**、`*VOConverter` = **Response → ResponseVO**、`*Converter` = **Request → Domain + Domain → Response**。第 10 步放在 `*RequestConverter` 里的 Request→Domain 迁移到 `*Converter`（否则与规范的 `*RequestConverter` 语义撞名）；~~D21「用 *RequestConverter 完成 Request→Domain」一句作废~~ | 规范 §三.2 + 样板 `SellerRequestConverter`/`SellerVOConverter` | 已定（已改代码） |
+| D40 | 并发测试怎么打 | 直接调 `ProductCmdFacade.deductStock`（端到端含 `@Transactional`），**不 Mock 数据库**；断言用 `AtomicInteger` 统计成功/失败 + 失败码集合全为 4202 + 库内 `stock=0`；H2 用 `@SpringBootTest(properties=...)` 把 `LOCK_TIMEOUT` 提到 10s，避免锁等待被误判成 500 | 7.11 + 9.4 R7 prompt | 已定 |
+| D41 | Controller 注入什么 | 注入 client 的 `ProductFacade`（运行时唯一实现是 `ProductFacadeImpl`，只有 `@Service`），与 user-service 样板一致；`ProductFacade` 上的 `@FeignClient` 不会被本服务扫描（`@EnableFeignClients` 只扫 user client 包），不存在双 Bean 冲突 | 样板 + 第 8 步 Feign 扫描配置 | 已定 |
+| D42 | 第 11 步不引入 springdoc 注解 | Controller 暂不加 `@Tag`/`@Operation`：`product-service-application` 未依赖 springdoc，Swagger 文案留到选修；不影响 14 条路径与契约一致性（已用脚本比对：契约 14 条、控制器展开 14 条、`diff` 0 行） | 依赖最小化 | 已定（可复议） |
 
 ---
 
@@ -443,6 +447,36 @@ grep -c 'user-service-client' product-service/product-service-infrastructure-por
 ```bash
 $MVN -o -B -f product-service/pom.xml clean test
 ```
+
+**第 11 步执行记录（2026-12-16，commit `b7417dc`，独立 worktree 验证可编译）**
+
+| 产出 | 要点 |
+|---|---|
+| `application/controller/CategoryController` | 类级前缀 `/api/categories` + 5 个方法；全流程 `@Valid RequestVO → RequestConverter → ProductFacade → VOConverter → ResponseVO`，零业务逻辑 |
+| `application/controller/AttributeTemplateController` | 类级前缀 `/api/attribute-templates` + 2 个方法 |
+| `application/controller/ProductController` | **无类级前缀、方法写全路径**（D17）：`/api/products/{create,detail,page,on,off}` + `/internal/skus/{detail,deduct}`，内部接口不新开 Controller |
+| `application/domain/request|response/**VO`（18 个） | 13 个 RequestVO + 5 个 ResponseVO；字段与校验注解与 client 契约 1:1，**不出现 Domain/PO** |
+| `application/converter/*` | 三分工：`*RequestConverter`（VO→Request）、`*VOConverter`（Response→VO，树形 children 递归转换）、`*Converter`（Request→Domain + Domain→Response）；10 个转换器全部静态 `INSTANCE` |
+| `application/facade/ProductFacadeImpl` | 删掉占位 `UnsupportedOperationException` 与 `@RestController`，只留 `@Service`，14 个方法统一「路由 Cmd/Query + `ResponseUtil.success`」 |
+| `server/.../StockDeductConcurrencyTest` | `@SpringBootTest` + 内存 H2 + 双 `CountDownLatch` + 10 线程；断言成功 1、失败 9、失败码全为 4202、库内 `stock=0` |
+| 单测 | application +31（10 个转换器测试类 31 例）、server +1；全量 194 绿 |
+
+**DoD 核对（命令输出为证）**
+
+| 检查项 | 命令要点 | 结果 |
+|---|---|---|
+| Controller 只有 3 个 | `ls controller/*.java \| wc -l`；`grep -rl @RestController` | 3 / 3 |
+| Controller 只依赖 FacadeImpl | `grep -rh "private final" controller` | 3 处全是 `ProductFacade` |
+| 无越层调用 | `grep -rc "Repository\|DomainFacade\|CmdFacade\|QueryFacade" controller/*.java` | 1 处命中，且是 Javadoc 里的禁止项说明 |
+| 路径与契约一致 | 类级前缀 + 方法级路径展开后与 `@PostMapping` 契约对比 | 契约 14 条、控制器 14 条、`diff` **0 行** |
+| FacadeImpl 收口 | `grep -c @RestController ProductFacadeImpl` | 0（唯一命中是 Javadoc 文字） |
+| VO 不混层 | `grep -rc "domain.aggregate\|infrastructure" application/domain/{request,response}` | 0 |
+| Converter 100% 单测 | 10 个 main 转换器 vs 10 个 `*ConverterTest` | 一一对应，无缺失 |
+| 并发测试 | `mvn -pl server -am test -Dtest=StockDeductConcurrencyTest` | 1 例通过：成功 1 / 失败 9 / 4202 / stock=0 |
+| 全量测试 | `mvn -o -B -f product-service/pom.xml test` | **194 绿**（domain 42 / application 99 / infrastructure 39 / port 12 / server 2） |
+| commit 独立可编译 | `git worktree add --detach /tmp/w2s2-step11 b7417dc` + `mvn -pl server -am test` | BUILD SUCCESS，42+99+39+12+2 全绿 |
+
+**下一轮所需输入（G2/G3）**：① 本机 Nacos + H2（`bash tools/local-infra.sh start`）；② 双服务启动参数见 8.3；③ 三个必现故障（503 / 401 / 403+4301）的造法；④ G3 要的「两张图」（流程图 + 时序图）与 PR 模板。
 
 ---
 
