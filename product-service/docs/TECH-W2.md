@@ -247,7 +247,7 @@ sequenceDiagram
             A->>K: getById(categoryId)
             K-->>A: Category（不存在则抛 4001）
             A->>T: listByCategory(categoryId)
-            T-->>A: List&lt;AttributeTemplate&gt;
+            T-->>A: List<AttributeTemplate>
             A->>A: buildProduct()：Request → Domain，状态 DRAFT
             A->>P: createDraft(product, category, templates)
             P->>D: validateForPublish(product, category, templates)
@@ -262,7 +262,7 @@ sequenceDiagram
                 R-->>P: 回填 productId/skuId
                 P-->>A: 已保存 Product
                 A-->>F: ProductResponse（DRAFT，含 id）
-                F-->>C: ApiResponse&lt;ProductResponse&gt;
+                F-->>C: ApiResponse<ProductResponse>
                 C-->>S: Response → ResponseVO
             end
         end
@@ -285,11 +285,11 @@ sequenceDiagram
     Q->>D: findAll()
     D->>R: findAll()（1 次 SQL，按 sort、id 升序）
     R-->>D: 全部类目
-    D-->>Q: List&lt;Category&gt;
+    D-->>Q: List<Category>
     Q->>Q: 第一遍：转 CategoryResponse 并按 id 建 nodeMap
     Q->>Q: 第二遍：parentId=0 入 roots，否则挂到父节点 children
     Q-->>F: 根列表（空数据返回空列表）
-    F-->>C: ApiResponse&lt;List&lt;CategoryResponse&gt;&gt;
+    F-->>C: ApiResponse<List<CategoryResponse>>
     C-->>U: Response → ResponseVO
 ```
 
@@ -331,7 +331,7 @@ sequenceDiagram
     D->>DS: validateDeductQuantity(quantity)
     DS-->>D: 通过（非法则抛 400，经原调用链返回）
     D->>P: findBySkuId(skuId)
-    P-->>D: Optional&lt;Product&gt;（含所属商品与 SKU）
+    P-->>D: Optional<Product>（含所属商品与 SKU）
     alt SKU 不存在
         D-->>A: BizException(4201)
         A-->>F: 异常向上传播
@@ -359,7 +359,7 @@ sequenceDiagram
             else rows > 0
                 D-->>A: true
                 A-->>F: true
-                F-->>H: ApiResponse&lt;Boolean&gt;
+                F-->>H: ApiResponse<Boolean>
                 H-->>C: Response → ResponseVO
             end
         end
