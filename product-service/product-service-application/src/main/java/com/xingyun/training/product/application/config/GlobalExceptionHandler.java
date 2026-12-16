@@ -4,6 +4,7 @@ import com.xingyun.training.product.common.domain.response.ApiResponse;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.util.ResponseUtil;
+import feign.FeignException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,16 @@ public class GlobalExceptionHandler {
                 .body(ResponseUtil.error(ProductServiceErrorCode.CONFLICT));
     }
 
+    /**
+     * 下游服务不可用（连接被拒 / 无可用实例）：统一转 503，禁止吞成 500。
+     */
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ApiResponse<Void>> handleFeign(FeignException e) {
+        log.error("下游服务调用失败: {}", e.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ResponseUtil.error(ProductServiceErrorCode.SERVICE_UNAVAILABLE));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
@@ -56,6 +67,7 @@ public class GlobalExceptionHandler {
             case 404, 4001, 4101, 4201 -> HttpStatus.NOT_FOUND;
             case 409, 4002, 4003, 4005, 4202 -> HttpStatus.CONFLICT;
             case 500 -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
     }

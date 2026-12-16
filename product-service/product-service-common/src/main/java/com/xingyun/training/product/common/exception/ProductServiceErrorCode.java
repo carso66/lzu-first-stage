@@ -15,6 +15,7 @@ public enum ProductServiceErrorCode {
     NOT_FOUND(404, "资源不存在"),
     CONFLICT(409, "资源冲突"),
     INTERNAL_ERROR(500, "系统异常"),
+    SERVICE_UNAVAILABLE(503, "下游服务不可用"),
 
     CATEGORY_NOT_FOUND(4001, "类目不存在"),
     CATEGORY_NAME_EXISTS(4002, "同级类目名称已存在"),
