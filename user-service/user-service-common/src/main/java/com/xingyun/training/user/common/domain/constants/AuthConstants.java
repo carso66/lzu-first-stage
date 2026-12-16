@@ -3,7 +3,7 @@ package com.xingyun.training.user.common.domain.constants;
 /**
  * <p> @description 认证相关常量。
  *
- * @author : 训练项目组
+ * @author : 令小刚
  * @date : 2026-11-30
  **/
 public final class AuthConstants {

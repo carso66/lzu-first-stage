@@ -54,7 +54,7 @@ public class SellerController {
             description = "同事务创建 SELLER 角色账号与卖家档案；重复账号或手机号返回 409（W1 作业待补全实现）")
     @SecurityRequirements
     @PostMapping(UserApiConstants.PATH_REGISTER)
-    public ApiResponse<SellerResponseVO> register(@Valid @RequestBody RegisterSellerRequestVO vo) {
+    public ApiResponse<SellerResponseVO> register(@Valid @RequestBody RegisterSellerRequestVO vo) {   // RequestBody 让 Spring 把 JSON 读成 Java对象；@Valid 触发字段校验
         return ResponseUtil.success(SellerVOConverter.INSTANCE.toVO(sellerFacade.register(SellerRequestConverter.INSTANCE.toRequest(vo)).getData()));
     }
 

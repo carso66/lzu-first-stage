@@ -25,15 +25,15 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SellerDomainFacadeImplTest {
-    private final SellerRepository sellerRepository = mock(SellerRepository.class);
-    private final AccountRepository accountRepository = mock(AccountRepository.class);
+    private final SellerRepository sellerRepository = mock(SellerRepository.class);  // 模拟卖家仓储，返回测试指定的数据
+    private final AccountRepository accountRepository = mock(AccountRepository.class);  // 模拟账号仓储，返回测试指定的数据
     private final SellerDomainFacadeImpl facade =
-            new SellerDomainFacadeImpl(sellerRepository, accountRepository);
+            new SellerDomainFacadeImpl(sellerRepository, accountRepository);  // 真正被测试的业务对象，只从实际业务代码
 
-    /* 详情测试：正常回填与记录不存在 */
+    /* 按照卖家 ID 查询时，应当补齐账号信息 */
     @Test
     void getByIdEnrichesAccountInfo() {
-        // Arrange
+        // Arrange：准备业务场景
         Seller seller = new Seller();
         seller.setId(7L);
         seller.getAccountInfo().setAccountId(70L);
@@ -43,18 +43,20 @@ class SellerDomainFacadeImplTest {
         account.getAccountInfo().setAccountId(70L);
         account.getAccountInfo().setAccount("seller70");
 
+        // Arrange: 给模拟仓储打桩
         when(sellerRepository.findById(7L)).thenReturn(Optional.of(seller));
         when(accountRepository.findById(70L)).thenReturn(Optional.of(account));
 
-        // Act
+        // Act：只从被测业务方法
         Seller result = facade.getById(7L);
 
-        // Assert
+        // Assert：断言，检查结果和调用
         assertEquals(Long.valueOf(7L), result.getId());
         assertEquals("seller70", result.getAccountInfo().getAccount());
-        assertSame(account.getAccountInfo(), result.getAccountInfo());
+        assertSame(account.getAccountInfo(), result.getAccountInfo());  // 要求两边引用的是同一个对象
         verify(accountRepository).findById(70L);
     }
+
 
     @Test
     void getByIdThrowsWhenSellerDoesNotExist() {
@@ -70,14 +72,17 @@ class SellerDomainFacadeImplTest {
         verifyNoInteractions(accountRepository);
     }
 
+    /* 分页查询后，能够通过批量查询补齐账号信息，并按账号 ID 正确匹配 */
     @Test
     void pageEnrichesAccountsInSingleBatch() {
-        // Arrange
+        // Arrange（准备阶段）
+        // 构造两个卖家，AccountInfo.accountId 分别为 70 和 80（只设置 accountId字段，没有设置 account 字段
         Seller seller1 = new Seller();
         seller1.getAccountInfo().setAccountId(70L);
         Seller seller2 = new Seller();
         seller2.getAccountInfo().setAccountId(80L);
 
+        // 构造两个账号，各自 account字段为 "seller70" "seller80"
         Account account1 = new Account();
         account1.setId(70L);
         account1.getAccountInfo().setAccountId(70L);
@@ -87,15 +92,16 @@ class SellerDomainFacadeImplTest {
         account2.getAccountInfo().setAccountId(80L);
         account2.getAccountInfo().setAccount("seller80");
 
+        // 打桩阶段（两个仓储的返回值）
         when(sellerRepository.page(1, 10, null, null))
                 .thenReturn(PageResult.of(List.of(seller1, seller2), 2L, 1, 10));
         when(accountRepository.findByIds(List.of(70L, 80L)))
                 .thenReturn(List.of(account2, account1));
 
-        // Act
+        // Act（执行阶段）
         PageResult<Seller> result = facade.page(1, 10, null, null);
 
-        // Assert
+        // Assert（断言阶段）
         assertEquals(2L, result.getTotal());
         assertEquals("seller70", result.getList().get(0).getAccountInfo().getAccount());
         assertEquals("seller80", result.getList().get(1).getAccountInfo().getAccount());
