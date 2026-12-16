@@ -286,8 +286,13 @@ sequenceDiagram
     D->>R: findAll()（1 次 SQL，按 sort、id 升序）
     R-->>D: 全部类目
     D-->>Q: List<Category>
-    Q->>Q: 第一遍：转 CategoryResponse 并按 id 建 nodeMap
-    Q->>Q: 第二遍：parentId=0 入 roots，否则挂到父节点 children
+    Q->>Q: 创建 nodeMap 与 roots
+    loop 第一遍遍历全部类目
+        Q->>Q: Domain → CategoryResponse，并按 id 放入 nodeMap
+    end
+    loop 第二遍遍历全部类目
+        Q->>Q: parentId=0 入 roots，否则挂到父节点 children
+    end
     Q-->>F: 根列表（空数据返回空列表）
     F-->>C: ApiResponse<List<CategoryResponse>>
     C-->>U: Response → ResponseVO
