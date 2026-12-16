@@ -99,8 +99,8 @@
 - `status`：保留为 SKU 自身启停状态，避免破坏既有字段含义。
 - `available = (productStatus == ON && status == 1 && stock > 0)`：仅用于交易侧展示和前置判断。
 - 扣库存不能只依赖调用方传入的 `available`：服务端必须重新取得 SKU 所属商品，拒绝 `DRAFT` / `OFF` 商品和禁用 SKU，再通过条件更新原子校验最新库存。库存为 0 时返回实时 SKU 信息且 `available=false`，扣减则明确拒绝。
-- 商品状态预检与库存条件更新处于同一本地事务；条件更新仍是最终库存判定点，禁止以先前的 Java 库存判断替代 `stock >= quantity`。
-- 为关闭“检查为 ON 后、扣减前商品被下架”的竞态，事务内对所属 `product` 行执行 `SELECT ... FOR UPDATE`，上下架也通过更新同一商品行参与串行化：扣减先获锁则下架等待，下架先提交则扣减读取 OFF 并拒绝。该锁只协调商品状态，不替代 SKU 条件更新；本期接受同一商品扣减串行化的代价，不用一次普通 SELECT 预检冒充原子保证。
+- SKU 存在性查询与库存条件更新处于同一本地事务；条件更新仍是商品状态、SKU 状态和最新库存的最终判定点，禁止以先前的 Java 库存或商品状态判断替代原子 SQL。
+- 不引入商品行锁。所属商品状态、SKU 启停和库存余量必须由**同一条条件 UPDATE** 判定：除 `stock >= quantity AND status = 1` 外，增加 `EXISTS (SELECT 1 FROM product p WHERE p.id = sku.product_id AND p.status = 'ON')`。商品非 ON、SKU 禁用或库存不足都使影响行数为 0，统一按 4202 拒绝；不得只在 Java 中做普通 SELECT 预检后再无条件扣减。
 
 ### 4.4 发布字段校验
 
@@ -131,7 +131,7 @@ product-service
 | Facade | `ProductFacadeImpl`（仅 `@Service`） | 编排读写门面、包装成功响应；**不再承担 @RestController** |
 | CmdFacade | `CategoryCmdFacadeImpl` / `AttributeTemplateCmdFacadeImpl` / `ProductCmdFacadeImpl` | 跨聚合写编排；所有多行写必须位于 CmdFacade 本地事务内，卖家远程校验在事务外 |
 | QueryFacade | `CategoryQueryFacadeImpl` / `AttributeTemplateQueryFacadeImpl` / `ProductQueryFacadeImpl` | 树 O(N) 组装、列表、分页、SKU 与所属商品状态查询、契约对象转换 |
-| DomainFacade | `CategoryDomainFacadeImpl` / `AttributeTemplateDomainFacadeImpl` / `ProductDomainFacadeImpl` | 每个门面只操作一个聚合；解包 `Optional`、防环/层级/唯一性落地、商品可售预检与条件扣减 |
+| DomainFacade | `CategoryDomainFacadeImpl` / `AttributeTemplateDomainFacadeImpl` / `ProductDomainFacadeImpl` | 每个门面只操作一个聚合；解包 `Optional`、防环/层级/唯一性落地、SKU 存在查询与条件扣减 |
 | DomainService | `CategoryDomainService` / `AttributeTemplateDomainService` / `ProductDomainService` | 纯静态规则：创建/校验/防成环/发布与上架校验/扣减数量校验 |
 | Converter | `*RequestConverter` / `*VOConverter` / `CategoryConverter` / `AttributeTemplateConverter` / `ProductConverter` / `*POConverter` | 必须使用 MapStruct `@Mapper(builder = @Builder(disableBuilder = true))` 与 `INSTANCE = Mappers.getMapper(...)`；禁止 Spring 注入、手写替代转换器和 `expression = "java(...)"` |
 | Repository | `*RepositoryImpl` | 单表 Mapper 读写 + SKU 批量回填 + 条件更新扣库存；修改使用 Consumer 差异局部更新或语义化字段更新，禁止整对象覆盖写回；SKU 新增只经 `ProductRepository.save(Product)`，`SkuRepository` 不提供绕过聚合的独立新增入口 |
@@ -309,7 +309,7 @@ sequenceDiagram
 1. `CategoryCmdFacadeImpl.update` 开启本地事务，在同一事务内完成目标类目读取、父级/防环/重名校验、当前节点更新以及全部后代层级更新。
 2. 当前节点与后代节点任一更新失败、唯一约束冲突或运行时异常，整棵子树的修改全部回滚，禁止出现仅部分节点层级被平移的状态。
 3. Repository 仅更新实际变化字段和 `updatedAt`，不得把整棵树的旧快照通过 `updateById` 全字段覆盖；同名并发冲突仍由 `uk_category_parent_name` 兜底。
-4. **仅加事务不能防止并发写偏斜成环**。事务内收集目标节点、候选父链与受影响子树的 ID，按 ID 统一排序执行 `SELECT ... FOR UPDATE`，避免交换父级时交叉等待；锁定后基于最新父链重新执行防环和父级启用校验。若锁定后的父链集合发生变化，则回滚并有界重试，禁止继续使用锁定前快照落库。
+4. **仅加事务不能防止并发写偏斜成环，但也不引入显式行锁**。类目改父级用例使用 `SERIALIZABLE` 事务隔离，父链读取、防环与父级启用复检、当前节点及后代更新均处于同一事务；发生序列化冲突或死锁时回滚并有界重试，第二次执行必须基于最新父链重新校验，禁止继续使用冲突前快照。该隔离级别仅限此类低频写用例，并需在 MySQL 与 H2 分别验证冲突行为。
 5. 集成测试必须模拟“当前节点已更新、某个后代更新失败”，断言当前节点与全部后代的 `parentId` / `level` 均保持修改前的值。
 6. 并发测试必须覆盖 A→B 与 B→A 交换父级、并发移动父子节点、修改父级与禁用父级交错：最终不得成环或保留禁用父级，树查询中节点不得因互相挂接且无根而消失。
 
@@ -331,7 +331,7 @@ sequenceDiagram
     H->>H: @Valid + RequestVO → StockDeductRequest
     H->>F: deductStock(skuId, request)
     F->>A: deductStock(skuId, quantity)
-    Note over A,M: 同一本地事务：商品可售预检 + SKU 条件更新
+    Note over A,M: 同一本地事务：SKU 存在查询 + 商品状态/SKU 状态/库存单条条件更新
     A->>D: deductStock(skuId, quantity)
     D->>DS: validateDeductQuantity(quantity)
     DS-->>D: 通过（非法则抛 400，经原调用链返回）
@@ -343,35 +343,28 @@ sequenceDiagram
         F-->>H: 异常向上传播
         H-->>C: 全局异常映射 4201/404
     else SKU 存在
-        D->>P: lockById(productId)（SELECT ... FOR UPDATE）
-        P-->>D: 最新 Product 状态
-        alt 所属商品为 DRAFT/OFF 或 SKU 已禁用
-            D-->>A: BizException(4202)，不得执行 UPDATE
+        D->>R: deductStock(skuId, quantity)
+        Note over R,RI: DomainFacade 仅注入接口，运行时由 RepositoryImpl 执行
+        RI->>M: UPDATE sku SET stock=stock-q WHERE id=id AND stock>=q AND status=1 AND EXISTS (SELECT 1 FROM product p WHERE p.id=sku.product_id AND p.status='ON')
+        M-->>RI: affected rows
+        RI-->>D: 条件更新结果（经 SkuRepository 接口返回）
+        alt rows == 0（商品非 ON、SKU 禁用或最新库存不足）
+            D-->>A: BizException(4202)，事务回滚
             A-->>F: 异常向上传播
             F-->>H: 异常向上传播
             H-->>C: 全局异常映射 4202/409
-        else 商品 ON 且 SKU 启用
-            D->>R: deductStock(skuId, quantity)
-            Note over R,RI: DomainFacade 仅注入接口，运行时由 RepositoryImpl 执行
-            RI->>M: UPDATE sku SET stock=stock-q WHERE id=id AND stock>=q AND status=1
-            M-->>RI: affected rows
-            RI-->>D: 条件更新结果（经 SkuRepository 接口返回）
-            alt rows == 0（并发余量不足或 SKU 已变为不可售）
-                D-->>A: BizException(4202)，事务回滚
-                A-->>F: 异常向上传播
-                F-->>H: 异常向上传播
-                H-->>C: 全局异常映射 4202/409
-            else rows > 0
-                D-->>A: true
-                A-->>F: true
-                F-->>H: ApiResponse<Boolean>
-                H-->>C: Response → ResponseVO
-            end
+        else rows > 0
+            D-->>A: true
+            A-->>F: true
+            F-->>H: ApiResponse<Boolean>
+            H-->>C: Response → ResponseVO
         end
     end
 ```
 
-**为什么 `@Transactional` 仍会超卖**：「先 SELECT 再 UPDATE」期间多线程都读到 `stock=1`，各自 Java 判断通过后分别 `stock=stock-1`，最终 `-1`。本周采用**条件更新**：把校验与扣减合并为一条 `UPDATE ... WHERE stock >= quantity`，依赖 InnoDB 当前读 + 行锁原子完成；影响行数为 0 时明确抛 `STOCK_NOT_ENOUGH`，**不静默返回 false**。查询 `stock` 只代表读取时余量，不作为扣减依据。
+`ProductRepository` / `SkuRepository` 均为 domain 层接口；DomainFacade 只依赖接口，`RepositoryImpl → Mapper` 是接口后的持久化实现段。扣减 UPDATE 只写 `sku` 单表，`EXISTS` 仅作为商品状态谓词，不做跨表 JOIN 或跨表返回组装；商品与 SKU 的查询组装仍由 ProductRepository 分表查询完成。
+
+**为什么 `@Transactional` 仍会超卖**：「先 SELECT 再 UPDATE」期间多线程都读到 `stock=1`，各自 Java 判断通过后分别 `stock=stock-1`，最终 `-1`。本周采用**条件更新**：把商品状态、SKU 状态和库存余量校验与扣减合并为一条 `UPDATE ... WHERE stock >= quantity AND status = 1 AND EXISTS (...)`，依赖 InnoDB 当前读 + 行锁原子完成；影响行数为 0 时明确抛 `STOCK_NOT_ENOUGH`，**不静默返回 false**。查询 `stock` 只代表读取时余量，不作为扣减依据。
 
 故障复现与修复验证必须分开留证：先用仅用于实验的“先查后改”实现复现负库存并保存日志/截图，再恢复条件更新实现并运行 10 线程测试。不安全实现不得进入生产配置或作为最终交付代码。
 
@@ -456,10 +449,10 @@ CI 应使用隔离 Maven 仓库或等价的干净容器执行上述命令。缺�
 | Repository（Mockito + H2） | Consumer/语义更新只写变化字段，无变化不打 UPDATE；商品/SKU 主键回填；类目与属性唯一约束兜底；SKU 外键拒绝孤儿数据，新增 SKU 只经 Product 聚合 |
 | CmdFacade（Mockito） | 非卖家 403、卖家禁用 403、用户服务故障 503；失败时 `productDomainFacade` **never** 被调用且事务内无商品写入；成功路径的编排顺序和返回值 |
 | 本地事务集成 | 第二个 SKU 插入失败时 SPU 与已插 SKU 全回滚；第 N 个后代层级更新失败时类目当前节点及全部后代保持原值；上下架失败保持原状态 |
-| 类目并发 | 两线程交换父级、并发移动父子节点、修改父级与禁用父级交错；验证统一顺序行锁与锁定后复检，最终不成环、不使用禁用父级且节点不会从树中消失 |
+| 类目并发 | 两线程交换父级、并发移动父子节点、修改父级与禁用父级交错；验证 `SERIALIZABLE` 与冲突重试，最终不成环、不使用禁用父级且节点不会从树中消失 |
 | HTTP 与鉴权 | 无 Token 访问 `/api/**`、`/internal/**` 为 401；空白商品名、`skus=[null]`、非法枚举、错误 JSON、非数字路径 ID 均为 400 且无数据库写入；确认 `ACCEPT_FLOAT_AS_INT=false`，小数价格、库存和扣减数量不得被截断接受 |
 | SKU 契约状态矩阵 | DRAFT/OFF/ON × SKU 0/1 × stock 0/1：查询始终返回 `productStatus/status/available` 正确值；只有 ON + SKU 启用 + 库存充足允许扣减，其余按 4201/4202 精确拒绝 |
-| 上下架与扣减竞态 | 通过商品行锁验证：下架先提交则扣减拒绝；扣减先提交则下架随后生效；不得出现下架提交后仍开始的新扣减 |
+| 上下架与扣减竞态 | 通过同一条带 `EXISTS(product.status='ON')` 的条件 UPDATE 验证：下架先提交则影响 0 行并拒绝；扣减先成功则下架随后生效；不得出现下架提交后仍开始的新扣减 |
 | 10 线程并发（`@SpringBootTest` + H2） | 预置真实 ON 商品与启用 SKU `stock=1`，双 `CountDownLatch` 同时开跑：恰 1 成功、9 个 4202、库内 stock=0；非预期异常在主线程失败，等待必须有超时 |
 | 用户服务新契约 | `detailByAccountId` 本人成功、他人 403、不存在 404、无 Token 401；account 禁用与 seller 禁用均使 `effectiveEnabled=false`；商品服务 `UserProxy` 分别覆盖 401/403/404/连接失败与空响应 |
 | 真实跨服务联调 | 显式启用 Nacos profile，确认两个健康实例；验证 Authorization 到达用户服务、禁用卖家无商品写入、停掉用户服务返回 503；保存 curl/日志/截图 |
@@ -490,7 +483,7 @@ assertEquals(0, skuRepository.findById(skuId).orElseThrow().getStock().getQuanti
 ### 10.2 契约冻结与风险边界
 
 - `ProductFacade` 的 `SkuResponse` 与 `deductStock` 以 7.5 为冻结基线，需由导师与 W3 消费方共同确认；冻结后新增字段保持向后兼容，不得静默改变 `status`、`available` 或 4202 的含义。
-- 扣库存非幂等，商品行锁会使同一商品的扣减串行化，这两点必须在 W3 设计评审中显式承接；不得盲目重试或将商品行锁误当成 SKU 库存条件更新。
+- 扣库存非幂等，商品可售状态与库存余量必须由同一条条件 UPDATE 原子判定，这两点必须在 W3 设计评审中显式承接；不得盲目重试，也不得退回普通 SELECT 预检加无条件更新。
 - 课程现有 PRD 明确了 Token 与发布卖家校验，但没有完整定义运营角色、内部服务凭证和商品卖家归属。类目/模板运营授权、`/internal/**` 服务级授权、商品跨卖家操作边界必须在 S2 单独记录导师决策；本周不能将“有任意有效 Token”宣称为生产级权限闭环，也不能在未确认时擅自扩张用户角色体系。
 
 ### 10.3 选修遗留
