@@ -1,0 +1,18 @@
+# W2 商品域 Nacos 联调配置：与 user-service 的 dev 环境共用同一注册中心。
+# 启用方式：--spring.profiles.active=w2，并通过环境变量提供 NACOS_SERVER_ADDR 等。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        server-addr: ${NACOS_SERVER_ADDR:10.21.221.128:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:LZU_DEV}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+
+app:
+  user-service:
+    # 留空则通过 Nacos 服务发现调用 user-service；
+    # 本地无 Nacos 时可设置 USER_SERVICE_URL 直连（例如 http://127.0.0.1:8081）。
+    url: ${USER_SERVICE_URL:}
