@@ -37,11 +37,11 @@
 | 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | `042beef` |
 | G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅；双服务 401/403/503 待第 11 步 HTTP 入口就绪后补 | — |
 | 9 | 领域门面/服务实现 + 单测 | ✅ 已完成 2026-12-16 | 3 个 DomainFacadeImpl + 3 个规则体；新增 67 个单测；全量 134 绿 | `a7e6637` |
-| 10 | Cmd/Query 实现 + Mockito 单测 | ⏸ 待开工 | 见 7.10 | |
+| 10 | Cmd/Query 实现 + Mockito 单测 | ✅ 已完成 2026-12-16 | 6 个 FacadeImpl + 7 个转换器；新增 28 个单测；全量 162 绿 | `378b2f1` |
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ⏸ 待开工 | 见 7.11 | |
 | G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
 
-**下一步：第 10 步（Cmd/Query 实现 + Mockito 单测，见 7.10）**。第 1–9 步、G1 已完成，G2 剩端到端联调（等第 11 步 HTTP 入口）。
+**下一步：第 11 步（Controller / FacadeImpl 收口 + 并发 test，见 7.11）**。第 1–10 步、G1 已完成，G2 剩端到端联调（HTTP 入口在第 11 步就绪后补）。
 
 ---
 
@@ -147,6 +147,11 @@
 | D31 | 覆盖保存请求里出现重复 `attributeId` | 直接 `PARAM_ERROR(400)` 拒绝，**不去重、不静默取第一个**：否则会撞 `uk_category_attribute` 唯一索引变成 409，错误语义不可控 | §四.3 唯一索引兜底策略 | 已定 |
 | D32 | 第 4 步冻结的 DomainService 签名与 7.4 早期表述不一致 | 以代码为准：`checkSiblingName(boolean)` / `checkParent(Category)` / `checkNameUnique(boolean)` / `fillDefaults(template)`；**「是否存在」由门面查好再传布尔**，领域服务不注入 Repository，只保留规则判定 | §四.1 无状态静态方法 | 已定（文档已对齐） |
 | D33 | 第 9 步门面的跨聚合 `enrich` 落在哪 | 本步 3 个门面签名没有「跨聚合只读字段」，`CategoryAttributeResponse` 的 `attributeName/options` 回填后移到第 10 步 `CategoryQueryFacadeImpl`（用 `AttributeTemplateDomainFacade.findByIds` 一次 IN）；DomainFacade **不**做跨聚合拼装 | §三.2 + 7.9 | 已定 |
+| D34 | 转换器在第 10 步就落地是否越步 | **不越步**：D21 要求 Request→Domain 在 `*CmdFacadeImpl` 内完成，故本步新建 `*RequestConverter` / `*Converter` 共 7 个，`application` 补 `mapstruct` 依赖；`*VOConverter` 与「Converter 100% 单测」仍按 7.11 留到第 11 步 | D21 + 7.11 分工 | 已定 |
+| D35 | 发布商品时 `sellerId` 从哪来 | 取自 `UserContext.get().getUserId()`（Token 解析后写入 ThreadLocal 的 `LoginUser`），**不在请求体里加 sellerId**（契约已冻结）；上下文缺失按 `UNAUTHORIZED(401)` 拒绝 | 契约冻结 + `UserAbility` Javadoc | 已定 |
+| D36 | 覆盖保存属性时「属性不存在」怎么判 | 用 `findByIds(请求 id)` 的返回数量 < 去重后的请求 id 数量 → 404（TECH §6.2），错误码沿用通用 `NOT_FOUND`（与 D28 一致），不新增属性专属码 | TECH §6.2 + D28 | 已定 |
+| D37 | MapStruct 的 `unmappedTarget` 警告怎么处理 | **保留为警告**，不设 `ReportingPolicy.IGNORE`：`id/createdAt/updatedAt/version` 由仓储回填、`level/attributes` 由领域门面补，忽略策略会掩盖真正的漏映射 | 教学点：编译能过 ≠ 字段映射对 | 已定 |
+| D38 | 「卖家禁用时不落库」断言对象换成谁 | 按第 10 步分层改写为 `verify(productDomainFacade, never()).create(any())`，并追加 `verifyNoInteractions(categoryDomainFacade)` 证明卖家校验先于类目查询；7.10 原写的 `productRepository` 是第 7 步的分层口径 | 分层变化 + TECH §6.3 时序 | 已定（已同步 7.10 记录） |
 
 ---
 
@@ -393,7 +398,35 @@ grep -c 'user-service-client' product-service/product-service-infrastructure-por
 
 - `*CmdFacadeImpl` 标 `@Transactional`（**只加在写方法**），多聚合写入同事务；
 - **禁止** `this.xxx()` 自调用（事务代理失效）；
-- Mockito 单测必含副作用阻断：卖家禁用时 `verify(productRepository, never()).save(any())`。
+- Mockito 单测必含副作用阻断：卖家禁用时 `verify(productRepository, never()).save(any())`（按第 10 步分层已改写为 `verify(productDomainFacade, never()).create(any())`，见 D38）。
+
+> **已执行 2026-12-16**（commit `378b2f1`）：DoD 全部满足，记录见下方。
+
+**第 10 步执行记录（2026-12-16，commit `378b2f1`，独立 worktree 验证可编译）**
+
+| 产出 | 要点 |
+|---|---|
+| `application/facade/cmd/impl/CategoryCmdFacadeImpl` | create/update/saveAttributes；**先判类目存在（4001）→ 再批量校验属性存在（404）→ 最后覆盖保存**，顺序错了错误码就会串；`@Transactional(rollbackFor=Exception.class)` 只在这 3 个写方法 |
+| `application/facade/cmd/impl/AttributeTemplateCmdFacadeImpl` | create；名称唯一 4005 与默认值仍由第 9 步领域层保证，本类只做转换 + 事务 |
+| `application/facade/cmd/impl/ProductCmdFacadeImpl` | create：卖家启用（4301）→ 类目启用（4001）→ 必填属性（4004）→ SKU/价格/库存（4103/4402/4403）→ 落库 DRAFT；onShelf 复检后置 ON；offShelf 置 OFF；deductStock 委托领域门面 |
+| `application/facade/query/impl/CategoryQueryFacadeImpl` | tree：1 次 `listAll` + 节点 Map 再遍历挂 children（O(N)，父节点缺失按根处理）；listAttributes：1 次 IN 批量 enrich |
+| `application/facade/query/impl/AttributeTemplateQueryFacadeImpl` | list：keyword 空白归一为 null，不做无效过滤 |
+| `application/facade/query/impl/ProductQueryFacadeImpl` | detail / page / skuDetail；page 把 page<1 归一 1、size<1 归一默认、size>100 截断 100，状态合法性由领域门面按 4102 校验 |
+| `application/converter/*`（7 个） | `CategoryRequestConverter`/`AttributeTemplateRequestConverter`/`ProductRequestConverter` 负责 Request→Domain（`Price.of`/`Stock.of` 包装值对象）；`CategoryConverter`/`AttributeTemplateConverter`/`ProductConverter`/`CategoryAttributeConverter` 负责 Domain→Response（价格库存拆回 Long/Integer、属性定义 enrich） |
+| 单测 | application +28（CategoryCmd 6 / AttributeCmd 2 / ProductCmd 10 / CategoryQuery 4 / AttributeQuery 2 / ProductQuery 4），含**副作用阻断**与 `@Transactional` 位置反射断言 |
+
+**DoD 核对（命令输出为证）**
+
+| 检查项 | 命令要点 | 结果 |
+|---|---|---|
+| `@Transactional` 只在 Cmd 写方法 | `grep -rc "Transactional" facade/cmd/impl \| facade/query/impl \| facade/domain/impl` | cmd 12（8 个注解 + 3 个 import + 1 处 Javadoc）；query 0；domain 0 |
+| 无 `this.xxx()` 自调用 | `grep -rn "this\." facade/cmd/impl facade/query/impl` | 11 处**全部是构造器赋值**，无公共方法自调用 |
+| 无同层互调 | `grep -rc "CmdFacade" facade/query/impl`；`grep -rc "QueryFacade" facade/cmd/impl` | 0 / 0 |
+| 副作用阻断 | `grep -rn "never()).create" application/src/test` | 3 处（含卖家禁用、缺必填属性、未登录三例） |
+| 全量测试 | `mvn -o -B -f product-service/pom.xml test` | **162 绿**（domain 42 / application 68 / infrastructure 39 / port 12 / server 1） |
+| commit 独立可编译 | `git worktree add --detach /tmp/w2s2-step10 378b2f1` + `mvn -pl application -am test` | BUILD SUCCESS，42 + 68 绿 |
+
+**下一轮所需输入（第 11 步）**：① 14 个契约方法（第 2 步冻结）；② 本步 6 个 Cmd/Query Facade；③ 静态 `*VOConverter`（出入参 VO）与 Controller 三个（D17）；④ `ProductFacadeImpl` 去 `@RestController` 只留 `@Service`；⑤ 并发测试落 `server` 模块，`@SpringBootTest` + H2，禁止 Mock 数据库。
 
 ### 7.11 第 11 步：Controller / FacadeImpl 收口 + 并发 test
 
