@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: product-service
+  profiles:
+    default: w2
   datasource:
     url: jdbc:h2:mem:mall_product;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     driver-class-name: org.h2.Driver
