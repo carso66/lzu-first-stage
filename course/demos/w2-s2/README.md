@@ -35,13 +35,13 @@
 | G1 | 契约评审门禁（S2 评审点） | ✅ 已通过 2026-12-15 | 8 条核对全部为 0 违规，14 接口冻结，21 个错误码 | 见 8.2 记录 |
 | 7 | 仓储实现 + Converter + 单测 | ✅ 已完成 2026-12-16 | 5 个 Converter + 4 个 RepositoryImpl；新增 32 个单测 | `c3faf1e` |
 | 8 | Feign 能力实现 + Token 透传 + 单测 | ✅ 已完成 2026-12-16 | 打包 install 成功；12 个 port 单测；依赖边界结构验证通过 | `042beef` |
-| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ◐ 部分完成 2026-12-16 | 打包 ✅、依赖边界 ✅、HTTP 入口已就绪（14 路径）；双服务 401/403/503 待联调 | — |
+| G2 | 联调门禁（打包 / Nacos / 401·403·503） | ✅ 已通过 2026-12-16 | 18 条用例实测：200×7 / 4004 / 401×2 / 4202 / 4201 / 4301 / 503；发现并修复 500→503 | 见 8.5 |
 | 9 | 领域门面/服务实现 + 单测 | ✅ 已完成 2026-12-16 | 3 个 DomainFacadeImpl + 3 个规则体；新增 67 个单测；全量 134 绿 | `a7e6637` |
 | 10 | Cmd/Query 实现 + Mockito 单测 | ✅ 已完成 2026-12-16 | 6 个 FacadeImpl + 7 个转换器；新增 28 个单测；全量 162 绿 | `378b2f1` |
 | 11 | Controller / FacadeImpl 收口 + 并发 test | ✅ 已完成 2026-12-16 | 3 Controller / 18 VO / 3 VOConverter；14 条路径与契约 0 差异；10 线程并发 1 成功 9×4202；全量 194 绿 | `b7417dc` |
-| G3 | 交付门禁（全量测试 + 两张图 + PR） | ⏸ 待开工 | 见第 8 节 | |
+| G3 | 交付门禁（全量测试 + 两张图 + PR） | ◐ 已完成（PR 按指示未提交）2026-12-16 | `clean test` 194 绿 + 并发测试 + 两张图；PR 待指令 | `b7fdcbb` / 见 8.5 |
 
-**下一步：G2 补齐（本机 Nacos + 双服务 401/403/503 联调）→ G3 交付门禁（`clean test` + 两张图 + PR）**。第 1–11 步、G1 已完成。
+**下一步：推分支 + 建 PR（等你确认后再执行）**。第 1–11 步、G1–G3 已完成；G3 的 PR 一项按指示跳过。
 
 ---
 
@@ -156,6 +156,9 @@
 | D40 | 并发测试怎么打 | 直接调 `ProductCmdFacade.deductStock`（端到端含 `@Transactional`），**不 Mock 数据库**；断言用 `AtomicInteger` 统计成功/失败 + 失败码集合全为 4202 + 库内 `stock=0`；H2 用 `@SpringBootTest(properties=...)` 把 `LOCK_TIMEOUT` 提到 10s，避免锁等待被误判成 500 | 7.11 + 9.4 R7 prompt | 已定 |
 | D41 | Controller 注入什么 | 注入 client 的 `ProductFacade`（运行时唯一实现是 `ProductFacadeImpl`，只有 `@Service`），与 user-service 样板一致；`ProductFacade` 上的 `@FeignClient` 不会被本服务扫描（`@EnableFeignClients` 只扫 user client 包），不存在双 Bean 冲突 | 样板 + 第 8 步 Feign 扫描配置 | 已定 |
 | D42 | 第 11 步不引入 springdoc 注解 | Controller 暂不加 `@Tag`/`@Operation`：`product-service-application` 未依赖 springdoc，Swagger 文案留到选修；不影响 14 条路径与契约一致性（已用脚本比对：契约 14 条、控制器展开 14 条、`diff` 0 行） | 依赖最小化 | 已定（可复议） |
+| D43 | 下游不可用返回什么 | 新增通用码 `SERVICE_UNAVAILABLE(503)`，`GlobalExceptionHandler` 捕获 `feign.FeignException`（`RetryableException` 与「Load balancer does not contain an instance」都属它）统一转 **503**；错误码 21 → 22，属新增，不改已冻结的 14 接口签名 | G2 联调实测：原被兜底成 500 | 已定（已修复 `b7fdcbb`） |
+| D44 | G2 联调的隐含前提 | user-service 的 token 里 `userId == accountId`（样板如此），product 用 `userId` 当 `sellerId` 调 `verifySellerEnabled`；因此联调必须**空库首注册**保证 `accountId == sellerId == 1`。多卖家场景需补「按 accountId 查 seller」能力，列 W3 前选修 | 联调时发现 | 已定（记录风险） |
+| D45 | G3 的 PR 本轮到哪 | **PR 本轮不提交**（讲师要求），其余门禁已完成：`clean test` 194 绿、并发测试、两张图；分支 `feat/product_demo` 上 11 个 step commit 可直接回放，PR 描述素材见 8.5 | 讲师指示 | 已定 |
 
 ---
 
@@ -170,6 +173,7 @@
 | 通用 | 404 | `NOT_FOUND` | 404 | 资源不存在 |
 | 通用 | 409 | `CONFLICT` | 409 | 唯一索引冲突兜底 |
 | 通用 | 500 | `INTERNAL_ERROR` | 500 | 系统异常 |
+| 通用 | 503 | `SERVICE_UNAVAILABLE` | 503 | **新增**：下游服务不可用（Feign 连接失败 / 无可用实例），禁止吞成 500 |
 | 类目 | 4001 | `CATEGORY_NOT_FOUND` | 404 | 类目不存在 |
 | 类目 | 4002 | `CATEGORY_NAME_EXISTS` | 409 | 同级类目重名 |
 | 类目 | 4003 | `CATEGORY_CYCLE` | 409 | 改 `parentId` 成环 |
@@ -185,7 +189,7 @@
 | 参数 | 4402 | `PRICE_INVALID` | 400 | **新增**：价格非正整数 |
 | 参数 | 4403 | `STOCK_INVALID` | 400 | **新增**：库存为负 |
 
-`GlobalExceptionHandler.toStatus()` 需同步扩展：`4005 → 409`；`4102/4103/4401/4402/4403 → 400`；`4301 → 403`；`4001/4101/4201 → 404`；`4002/4003/4202 → 409`。
+`GlobalExceptionHandler.toStatus()` 需同步扩展：`4005 → 409`；`4102/4103/4401/4402/4403 → 400`；`4301 → 403`；`4001/4101/4201 → 404`；`4002/4003/4202 → 409`；**新增** `503 → 503`（`SERVICE_UNAVAILABLE`）。
 
 ---
 
@@ -557,6 +561,59 @@ java -jar product-service/product-service-server/target/product-service-server-1
 $MVN -o -B -f product-service/pom.xml clean test
 git log --oneline main..HEAD   # 11 个 step commit 即顺序证据
 ```
+
+### 8.5 G2 / G3 执行记录（2026-12-16，本机实测）
+
+**环境**：`bash tools/local-infra.sh start`（Nacos 2.5.5 + H2 TCP 9092）；user 8081 / product 8082 均以 `--spring.profiles.active=local` 启动；`user-service-client` 已 install 到本地仓库。
+
+**联调前提（D44）**：干净空库首次注册卖家 → `accountId = sellerId = 1`；product 拿 token 里的 `userId` 当 `sellerId` 调 Feign。
+
+| # | 用例 | 实测（HTTP / body.code） |
+|---|---|---|
+| 1 | 注册卖家 + 登录拿 token | 200 / 0 |
+| 2 | 建类目（顶级） | 200 / 0，`id=1 level=1` |
+| 3 | 建属性（颜色，skuDimension） | 200 / 0 |
+| 4 | 绑定必填属性（覆盖保存） | 200 / 0，返回含 `attributeName` enrich |
+| 5 | 发布商品（属性齐全） | 200 / 0，`status=DRAFT`，SKU 回填 `id/productId` |
+| 6 | 上架 | 200 / 0 |
+| 7 | 分页 `status=ON` | 200 / 0，命中 1 条、`status=ON` |
+| 8 | 内部 SKU 查询 | 200 / 0，`price=19900 stock=2` |
+| 9 | 缺必填属性发布 | **400 / 4004** |
+| 10 | 无 token 访问 | **401 / 401**「缺少 token」 |
+| 11 | 非法 token 访问 | **401 / 401**「token 无效或已过期」 |
+| 12 | 扣库存 1（2→1） | 200 / 0，`data=true` |
+| 13 | 再扣 2（余量不足） | **409 / 4202** |
+| 14 | 扣不存在的 SKU | **404 / 4201** |
+| 15 | 卖家禁用后发布 | **403 / 4301** |
+| 16 | user-service 停机后发布 | **503 / 503**「下游服务不可用」 |
+
+**本轮抓到的真实缺陷（已修复，commit `b7fdcbb`）**：第 16 条一开始返回 **500**——`feign.RetryableException`（连接被拒 / `Load balancer does not contain an instance`）落进了 `Exception` 兜底分支。
+修复：新增通用码 `SERVICE_UNAVAILABLE(503)`，`GlobalExceptionHandler` 捕获 `FeignException` → 503；复测两种变体（无实例、连接被拒）都返回 503，401/403/4201/4202 分支不受影响。
+
+**G3 交付清单**
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| `mvn -o -B -f product-service/pom.xml clean test` | ✅ | 194 绿（domain 42 / application 99 / infrastructure 39 / port 12 / server 2） |
+| 并发扣库存测试 | ✅ | `StockDeductConcurrencyTest`：成功 1 / 失败 9 / 失败码全 4202 / `stock=0`（未 Mock 数据库） |
+| 两张图 | ✅ | `course/demos/w2-s2/gate3-diagrams.md`：发布判定流程图 + 并发扣库存时序图（按最终代码校对；离线无 mermaid-cli，以 mermaid 源交付） |
+| PR | ⏸ 按讲师要求本轮不提交 | 分支 `feat/product_demo`；`git log --oneline main..HEAD` 即 11 步顺序证据 |
+
+**复跑命令**：见 8.1 环境前置 + 8.3 双服务启动；新增负向用例：
+
+```bash
+# 下游不可用 → 503（先停 user-service，等 ~10s 让 Nacos 摘实例）
+curl -s -w '\nhttp=%{http_code}\n' -X POST http://127.0.0.1:8082/api/products/create \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name":"503验证","categoryId":1,"attributes":{"颜色":"白"},"skus":[{"spec":"颜色:白","price":100,"stock":1}]}'
+```
+
+**PR 描述素材（等指令直接用）**
+
+- 范围：11 步 DDD 落地（domain → client → application → infrastructure → port → server），194 个单测/集成测试全绿；
+- 关键决策：D1–D45（见第 5 节），其中 D12/D20/D24/D25（聚合与索引）、D39（转换器三分工）、D43（下游 503）是评审重点；
+- 演示点：`StockDeductConcurrencyTest` 1 成功 9 失败、`GlobalExceptionHandler` 的 401/403/4001/4201/4202/503 映射、契约 14 条路径 0 差异；
+- 遗留：多卖家需补按 accountId 查 seller（D44）；springdoc 注解（D42）。
 
 ---
 
