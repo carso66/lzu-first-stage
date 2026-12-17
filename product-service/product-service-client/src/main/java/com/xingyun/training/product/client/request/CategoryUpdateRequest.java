@@ -10,6 +10,7 @@ import lombok.Data;
  **/
 @Data
 public class CategoryUpdateRequest {
+    private Long parentId;
     private String name;
     private Integer sort;
     private Integer status;
