@@ -1,35 +1,24 @@
 package com.xingyun.training.product.infrastructure.port.rpc.user;
 
+import com.xingyun.training.product.infrastructure.port.config.UserFeignConfiguration;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
-import com.xingyun.training.user.client.facade.SellerFacade;
+import com.xingyun.training.user.common.domain.constants.UserApiConstants;
 import com.xingyun.training.user.common.domain.response.ApiResponse;
-import feign.FeignException;
-import org.springframework.stereotype.Component;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 
 /**
- * <p> @description 用户服务代理，适配共享 SellerFacade 契约并处理卖家不存在的响应。
+ * <p> @description 用户服务 Feign 客户端，声明商品域所需的卖家查询契约。
  *
  * @author : 李松岩
  * @date : 2026-12-16
  **/
-@Component
-public class UserProxy {
+@FeignClient(name = "user-service", contextId = "userProxy", url = "${app.user-service.url:}",
+        configuration = UserFeignConfiguration.class)
+public interface UserProxy {
 
-    /** 用户服务提供的卖家查询契约。 */
-    private final SellerFacade sellerFacade;
-
-    /** 注入 user-service-client 提供的 OpenFeign Facade。 */
-    public UserProxy(SellerFacade sellerFacade) {
-        this.sellerFacade = sellerFacade;
-    }
-
-    /** 按账号查询卖家，卖家不存在时返回空值。 */
-    public SellerResponse findSellerByAccountId(Long accountId) {
-        try {
-            ApiResponse<SellerResponse> response = sellerFacade.detailByAccountId(accountId);
-            return response == null ? null : response.getData();
-        } catch (FeignException.NotFound exception) {
-            return null;
-        }
-    }
+    /** 按账号 ID 查询关联卖家，路径与响应类型复用用户服务契约。 */
+    @GetMapping(UserApiConstants.SELLER_BY_ACCOUNT_ID)
+    ApiResponse<SellerResponse> findSellerByAccountId(@PathVariable("accountId") Long accountId);
 }
