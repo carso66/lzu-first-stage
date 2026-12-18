@@ -20,6 +20,9 @@ public interface CategoryRepository {
     /** 查询完整类目树的节点，按排序值和主键升序排列。无数据时返回空列表。 */
     List<Category> findAll();
 
+    /** 在事务内按主键升序加锁查询全部类目，用于并发修改父链时防成环复核。 */
+    List<Category> findAllForUpdate();
+
     /** 新增类目，返回已回填主键的类目。 */
     Category save(Category category);
 
