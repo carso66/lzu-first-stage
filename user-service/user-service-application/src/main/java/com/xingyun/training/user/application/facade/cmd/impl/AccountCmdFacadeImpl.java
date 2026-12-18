@@ -108,6 +108,9 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     @Override
     public void updateStatus(Long accountId, Integer status) {
         UserStatusEnum userStatus = UserStatusEnum.from(status);
+        if (userStatus == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
         accountDomainFacade.updateStatus(accountId, userStatus);
     }
 

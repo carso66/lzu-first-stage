@@ -69,6 +69,9 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
     /** 修改状态。 */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
+        if (status == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
         getById(id);
         sellerRepository.updateStatus(id, status);
     }

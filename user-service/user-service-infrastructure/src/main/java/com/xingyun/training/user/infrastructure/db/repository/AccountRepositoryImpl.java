@@ -162,6 +162,9 @@ public class AccountRepositoryImpl implements AccountRepository {
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
+        if (status == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
         AccountPO po = new AccountPO();
         po.setId(id);
         po.setStatus(status.getCode());

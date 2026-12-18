@@ -94,6 +94,34 @@ class SellerRepositoryImplTest {
     }
 
     @Test
+    void shouldUpdateOnlyStatusField() {
+        // Act
+        repository.updateStatus(SELLER_ID, UserStatusEnum.DISABLED);
+
+        // Assert
+        ArgumentCaptor<SellerPO> captor = ArgumentCaptor.forClass(SellerPO.class);
+        verify(sellerMapper).updateById(captor.capture());
+        SellerPO update = captor.getValue();
+        assertEquals(SELLER_ID, update.getId());
+        assertEquals(UserStatusEnum.DISABLED.getCode(), update.getStatus());
+        assertNotNull(update.getUpdatedAt());
+        assertNull(update.getAccountId());
+        assertNull(update.getName());
+        assertNull(update.getShopName());
+    }
+
+    @Test
+    void shouldRejectNullStatusBeforeWriting() {
+        // Act
+        BizException exception = assertThrows(BizException.class,
+                () -> repository.updateStatus(SELLER_ID, null));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), exception.getCode());
+        verifyNoInteractions(sellerMapper);
+    }
+
+    @Test
     void shouldRejectSaveWhenSellerAlreadyHasId() {
         // Arrange
         Seller seller = new Seller();

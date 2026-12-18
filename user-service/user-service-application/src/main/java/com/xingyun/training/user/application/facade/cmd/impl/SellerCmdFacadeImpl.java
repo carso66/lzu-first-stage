@@ -35,10 +35,10 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
     private final PasswordAbilityProvider passwordAbilityProvider;
 
     public SellerCmdFacadeImpl(AccountDomainFacade accountDomainFacade,
-                              SellerDomainFacade SellerDomainFacade,
-                              PasswordAbilityProvider passwordAbilityProvider) {
+                               SellerDomainFacade sellerDomainFacade,
+                               PasswordAbilityProvider passwordAbilityProvider) {
         this.accountDomainFacade = accountDomainFacade;
-        this.sellerDomainFacade = SellerDomainFacade;
+        this.sellerDomainFacade = sellerDomainFacade;
         this.passwordAbilityProvider = passwordAbilityProvider;
     }
     
@@ -78,8 +78,7 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
     @Override
     public void updateStatus(Long sellerId, Integer status) {
         UserStatusEnum userStatus = UserStatusEnum.from(status);
-        if(userStatus == null)
-        {
+        if (userStatus == null) {
             throw new BizException(UserServiceErrorCode.STATUS_INVALID);
         }
         sellerDomainFacade.updateStatus(sellerId, userStatus);

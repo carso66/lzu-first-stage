@@ -137,6 +137,9 @@ public class BuyerRepositoryImpl implements BuyerRepository {
      */
     @Override
     public void updateStatus(Long id, UserStatusEnum status) {
+        if (status == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
         BuyerPO po = new BuyerPO();
         po.setId(id);
         po.setStatus(status.getCode());

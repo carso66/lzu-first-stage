@@ -102,6 +102,32 @@ class AccountCmdFacadeImplTest {
     }
 
     @Test
+    void shouldUpdateAccountStatusWhenStatusCodeIsValid() {
+        // Arrange
+        Long accountId = 1L;
+        Integer enabledStatus = UserStatusEnum.ENABLED.getCode();
+
+        // Act
+        facade.updateStatus(accountId, enabledStatus);
+
+        // Assert
+        verify(accountDomainFacade).updateStatus(accountId, UserStatusEnum.ENABLED);
+    }
+
+    @Test
+    void shouldRejectNullAccountStatus() {
+        // Arrange
+        Long accountId = 1L;
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.updateStatus(accountId, null));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), ex.getCode());
+        verifyNoInteractions(accountDomainFacade);
+    }
+
+    @Test
     void shouldThrowWhenAccountNotFound() {
         // Arrange: setup + mock
         when(accountDomainFacade.getByAccount("nobody")).thenReturn(null);

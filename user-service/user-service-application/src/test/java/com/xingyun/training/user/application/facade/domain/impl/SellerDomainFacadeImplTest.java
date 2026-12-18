@@ -1,6 +1,9 @@
 package com.xingyun.training.user.application.facade.domain.impl;
 
 import com.xingyun.training.user.common.domain.dto.PageResult;
+import com.xingyun.training.user.common.enums.account.UserStatusEnum;
+import com.xingyun.training.user.common.exception.BizException;
+import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.aggregate.account.repository.AccountRepository;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
@@ -8,8 +11,10 @@ import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
@@ -45,6 +50,30 @@ class SellerDomainFacadeImplTest {
         assertEquals("seller20", result.getList().get(1).getAccountInfo().getAccount());
         verify(accountRepository).findByIds(List.of(10L, 20L));
         verify(accountRepository, never()).findById(any());
+    }
+
+    @Test
+    void shouldUpdateStatusAfterSellerExists() {
+        // Arrange
+        Seller seller = seller(1L, 10L);
+        when(sellerRepository.findById(1L)).thenReturn(Optional.of(seller));
+
+        // Act
+        facade.updateStatus(1L, UserStatusEnum.DISABLED);
+
+        // Assert
+        verify(sellerRepository).findById(1L);
+        verify(sellerRepository).updateStatus(1L, UserStatusEnum.DISABLED);
+    }
+
+    @Test
+    void shouldRejectNullStatusBeforeQueryingSeller() {
+        // Act
+        BizException exception = assertThrows(BizException.class, () -> facade.updateStatus(1L, null));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), exception.getCode());
+        verifyNoInteractions(sellerRepository, accountRepository);
     }
 
     @Test

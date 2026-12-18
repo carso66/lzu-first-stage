@@ -176,6 +176,19 @@ class SellerCmdFacadeImplTest {
     }
 
     @Test
+    void shouldRejectNullSellerStatus() {
+        // Arrange
+        Long sellerId = 20L;
+
+        // Act
+        BizException exception = assertThrows(BizException.class, () -> facade.updateStatus(sellerId, null));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), exception.getCode());
+        verifyNoInteractions(sellerDomainFacade);
+    }
+
+    @Test
     void shouldRejectInvalidSellerStatus() {
         // Arrange
         Long sellerId = 20L;
