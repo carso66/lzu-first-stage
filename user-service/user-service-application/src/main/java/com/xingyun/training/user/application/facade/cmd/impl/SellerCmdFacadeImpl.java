@@ -49,10 +49,11 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
     public SellerResponse register(RegisterSellerRequest request) {
         // TODO 第一周作业：参考 BuyerCmdFacadeImpl.register，创建账号（role=SELLER）+ 卖家
         String accountName = AccountDomainService.normalizeAccount(request.getAccount());
-        if (accountDomainFacade.getByAccount(accountName) != null) {
+        if (accountDomainFacade.getByAccount(accountName) != null) {  // 规范账号名，再查重
             throw new BizException(UserServiceErrorCode.ACCOUNT_EXISTS);
         }
 
+        // 构造并保存登录账号
         Account account = new Account();
         AccountInfo info = account.getAccountInfo();
         info.setAccount(accountName);
@@ -66,6 +67,7 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
 
         Account savedAccount = accountDomainFacade.create(account);
 
+        // 用已经保存再账号创建卖家档案
         Seller seller = SellerDomainService.create(
                 savedAccount, request.getName(), request.getPhone(), request.getShopName()
         );

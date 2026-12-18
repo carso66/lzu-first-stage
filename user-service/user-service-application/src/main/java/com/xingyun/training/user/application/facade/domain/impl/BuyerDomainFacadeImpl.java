@@ -75,7 +75,10 @@ public class BuyerDomainFacadeImpl implements BuyerDomainFacade {
     /** 分页查询买家，并批量回填账号信息（避免 N+1 查询）。 */
     @Override
     public PageResult<Buyer> page(int page, int size, String keyword, Integer status) {
+        // 查询这一页买家，得到分页结果 result
         PageResult<Buyer> result = buyerRepository.page(page, size, keyword, status);
+
+        // 取出里面的买家列表，补齐关联账号的资料，并返回分页结果
         enrichList(result.getList());
         return result;
     }
@@ -100,6 +103,7 @@ public class BuyerDomainFacadeImpl implements BuyerDomainFacade {
         if (buyers == null || buyers.isEmpty()) {
             return;
         }
+
         List<Long> accountIds = buyers.stream()
                 .map(Buyer::getAccountInfo)
                 .filter(Objects::nonNull)
@@ -107,6 +111,7 @@ public class BuyerDomainFacadeImpl implements BuyerDomainFacade {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
+
         if (accountIds.isEmpty()) {
             return;
         }
