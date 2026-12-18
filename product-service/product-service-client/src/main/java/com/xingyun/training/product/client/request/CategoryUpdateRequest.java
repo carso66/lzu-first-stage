@@ -10,6 +10,8 @@ import lombok.Data;
  **/
 @Data
 public class CategoryUpdateRequest {
+    /** null 保留原父类目，0 表示调整为顶级类目。 */
+    private Long parentId;
     private String name;
     private Integer sort;
     private Integer status;
