@@ -1,6 +1,8 @@
 package com.xingyun.training.product.domain.model.product;
 
 import com.xingyun.training.product.domain.model.BaseEntity;
+import com.xingyun.training.product.domain.model.product.valueobject.Price;
+import com.xingyun.training.product.domain.model.product.valueobject.Stock;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -15,7 +17,8 @@ import lombok.EqualsAndHashCode;
 public class Sku extends BaseEntity {
     private Long productId;
     private String spec;
-    private Long price;
-    private Integer stock;
+    private Price price;
+    private Stock stock;
+    /** SKU 启停状态，0 为禁用，1 为启用。 */
     private Integer status;
 }

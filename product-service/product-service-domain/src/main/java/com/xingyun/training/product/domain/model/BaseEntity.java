@@ -10,6 +10,9 @@ import lombok.Data;
  **/
 @Data
 public abstract class BaseEntity {
+    /** 新记录入库时使用的初始版本。 */
+    public static final int INITIAL_VERSION = 0;
+
     private Long id;
     private Long createdAt;
     private Long updatedAt;

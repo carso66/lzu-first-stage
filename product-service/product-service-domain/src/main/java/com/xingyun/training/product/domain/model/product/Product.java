@@ -18,8 +18,11 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = true)
 public class Product extends BaseEntity {
     private String name;
+    /** 所属类目 ID。 */
     private Long categoryId;
     private ProductStatus status;
+    /** 商品填写的属性值。 */
     private Map<String, String> attributes;
+    /** 商品下的规格列表。 */
     private List<Sku> skus;
 }
