@@ -1,6 +1,6 @@
-package com.xingyun.training.product.domain.repository;
+package com.xingyun.training.product.domain.aggregate.attribute.repository;
 
-import com.xingyun.training.product.domain.model.attribute.AttributeTemplate;
+import com.xingyun.training.product.domain.aggregate.attribute.root.AttributeTemplate;
 
 import java.util.List;
 import java.util.Optional;

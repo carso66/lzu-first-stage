@@ -1,6 +1,6 @@
-package com.xingyun.training.product.domain.repository;
+package com.xingyun.training.product.domain.aggregate.product.repository;
 
-import com.xingyun.training.product.domain.model.product.Sku;
+import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 
 import java.util.Optional;
 

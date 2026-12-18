@@ -9,8 +9,8 @@ import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
-import com.xingyun.training.product.common.api.ApiResponse;
-import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.domain.dto.PageResult;
+import com.xingyun.training.product.common.domain.response.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,7 +58,8 @@ public interface ProductFacade {
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status);
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "categoryId", required = false) Long categoryId);
 
     @PutMapping("/api/products/{id}/on")
     ApiResponse<Void> onShelf(@PathVariable("id") Long id);

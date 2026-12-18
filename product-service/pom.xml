@@ -30,6 +30,7 @@
         <jjwt.version>0.12.6</jjwt.version>
         <springdoc.version>2.5.0</springdoc.version>
         <lombok.version>1.18.34</lombok.version>
+        <user-service.version>1.0.0-SNAPSHOT</user-service.version>
     </properties>
     <dependencyManagement>
         <dependencies>
@@ -96,6 +97,11 @@
                 <groupId>com.xingyun.training</groupId>
                 <artifactId>product-service-infrastructure-port</artifactId>
                 <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.xingyun.training</groupId>
+                <artifactId>user-service-client</artifactId>
+                <version>${user-service.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

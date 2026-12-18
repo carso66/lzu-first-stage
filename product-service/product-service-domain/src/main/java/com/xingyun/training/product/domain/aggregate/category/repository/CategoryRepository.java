@@ -1,6 +1,6 @@
-package com.xingyun.training.product.domain.repository;
+package com.xingyun.training.product.domain.aggregate.category.repository;
 
-import com.xingyun.training.product.domain.model.category.Category;
+import com.xingyun.training.product.domain.aggregate.category.root.Category;
 
 import java.util.List;
 import java.util.Optional;

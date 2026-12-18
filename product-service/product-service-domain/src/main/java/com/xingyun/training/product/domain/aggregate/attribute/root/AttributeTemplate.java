@@ -1,6 +1,6 @@
-package com.xingyun.training.product.domain.model.attribute;
+package com.xingyun.training.product.domain.aggregate.attribute.root;
 
-import com.xingyun.training.product.domain.model.BaseEntity;
+import com.xingyun.training.product.domain.aggregate.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 

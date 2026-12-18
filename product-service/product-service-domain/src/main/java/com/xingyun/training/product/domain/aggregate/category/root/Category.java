@@ -1,7 +1,7 @@
-package com.xingyun.training.product.domain.model.category;
+package com.xingyun.training.product.domain.aggregate.category.root;
 
-import com.xingyun.training.product.common.model.CommonStatus;
-import com.xingyun.training.product.domain.model.BaseEntity;
+import com.xingyun.training.product.common.enums.category.CommonStatus;
+import com.xingyun.training.product.domain.aggregate.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 

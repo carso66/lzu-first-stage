@@ -1,7 +1,8 @@
-package com.xingyun.training.product.domain.model.product;
+package com.xingyun.training.product.domain.aggregate.product.root;
 
-import com.xingyun.training.product.common.model.ProductStatus;
-import com.xingyun.training.product.domain.model.BaseEntity;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
+import com.xingyun.training.product.domain.aggregate.BaseEntity;
+import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 

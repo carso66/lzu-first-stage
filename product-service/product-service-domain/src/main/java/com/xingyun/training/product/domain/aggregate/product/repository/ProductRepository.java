@@ -1,8 +1,8 @@
-package com.xingyun.training.product.domain.repository;
+package com.xingyun.training.product.domain.aggregate.product.repository;
 
-import com.xingyun.training.product.common.api.PageResult;
-import com.xingyun.training.product.common.model.ProductStatus;
-import com.xingyun.training.product.domain.model.product.Product;
+import com.xingyun.training.product.common.domain.dto.PageResult;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
+import com.xingyun.training.product.domain.aggregate.product.root.Product;
 
 import java.util.Optional;
 

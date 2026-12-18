@@ -1,4 +1,4 @@
-package com.xingyun.training.product.common.api;
+package com.xingyun.training.product.common.domain.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

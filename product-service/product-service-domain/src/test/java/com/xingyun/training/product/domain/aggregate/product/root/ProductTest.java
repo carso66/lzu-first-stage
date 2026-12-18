@@ -1,6 +1,7 @@
-package com.xingyun.training.product.domain.model.product;
+package com.xingyun.training.product.domain.aggregate.product.root;
 
-import com.xingyun.training.product.common.model.ProductStatus;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
+import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

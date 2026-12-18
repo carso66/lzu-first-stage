@@ -1,4 +1,4 @@
-package com.xingyun.training.product.common.model;
+package com.xingyun.training.product.common.enums.product;
 
 /**
  * <p> @description 商品状态枚举。

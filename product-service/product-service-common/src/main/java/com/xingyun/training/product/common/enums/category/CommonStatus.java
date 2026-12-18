@@ -1,4 +1,4 @@
-package com.xingyun.training.product.common.model;
+package com.xingyun.training.product.common.enums.category;
 
 /**
  * <p> @description 通用启停枚举。
