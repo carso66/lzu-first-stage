@@ -12,11 +12,14 @@ import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.domain.aggregate.category.repository.CategoryRepository;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Service;
+import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
+
 
 import java.util.List;
 
@@ -26,14 +29,31 @@ import java.util.List;
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
-@RestController
+@Service
 public class ProductFacadeImpl implements ProductFacade {
 
     private static final String TODO = "TODO: W2 实现商品域";
 
+    /** 类目写操作入口，负责执行新增、修改等用例 */
+    private final CategoryCmdFacade categoryCmdFacade;
+
+    /** 通过构造方法注入类目写操作组件*/
+    public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade) {
+        this.categoryCmdFacade = categoryCmdFacade;
+    }
+
+
+    /**
+     * 将创建类目请求转交给写操作组件，并包装同一响应
+     */
     @Override
-    public ApiResponse<CategoryResponse> createCategory(@Valid @RequestBody CategoryCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 新增类目");
+    public ApiResponse<CategoryResponse> createCategory(CategoryCreateRequest request) {
+
+        // 真正的业务编排交给 Cmd，当前门面不重复校验和保存
+        CategoryResponse response = categoryCmdFacade.create(request);
+
+        // 将业务数据包装成统一的成功响应
+        return ApiResponse.success(response);
     }
 
     @Override

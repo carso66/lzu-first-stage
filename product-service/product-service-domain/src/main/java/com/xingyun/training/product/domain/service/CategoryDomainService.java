@@ -29,7 +29,7 @@ public final class CategoryDomainService {  // final 这个类不准备其其他
         }
 
         Category category = new Category();
-        category.setName(name.trim());  // 去掉名称收尾空格，设置名称，返回对象
+        category.setName(name.trim());  // 去掉名称首位空格，设置名称，返回对象
 
         if (parent == null) {  // 本次创建顶级类目
             category.setParentId(CategoryConstants.ROOT_PARENT_ID);
