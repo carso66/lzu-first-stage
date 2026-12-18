@@ -5,7 +5,7 @@ DROP TABLE IF EXISTS category;
 
 CREATE TABLE category (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    parent_id BIGINT DEFAULT 0,
+    parent_id BIGINT NOT NULL DEFAULT 0,  -- 父编号不能为空，顶级类目同一使用 0
     name VARCHAR(64) NOT NULL,
     level INT DEFAULT 1,
     sort INT DEFAULT 0,
@@ -15,6 +15,10 @@ CREATE TABLE category (
     version INT DEFAULT 0
 );
 CREATE INDEX idx_category_parent ON category(parent_id);
+
+-- 同一父类目下名称唯一；不同父类目允许使用相同名称
+CREATE UNIQUE INDEX uk_category_parent_name
+ON category(parent_id, name);
 
 CREATE TABLE attribute_template (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
