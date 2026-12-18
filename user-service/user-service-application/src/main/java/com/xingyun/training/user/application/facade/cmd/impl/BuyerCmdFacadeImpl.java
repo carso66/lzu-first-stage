@@ -67,11 +67,15 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
         return BuyerConverter.INSTANCE.toResponse(savedBuyer);
     }
 
-    /** 修改资料。 */
+    /** 同一事务修改买家资料，并同步关联账号的姓名、手机号。 */
     @Override
+    @Transactional
     public BuyerResponse update(Long buyerId, UpdateBuyerRequest request) {
+        Buyer before = buyerDomainFacade.getById(buyerId);
+        Long accountId = before.getAccountInfo().getAccountId();
         buyerDomainFacade.update(buyerId, buyer -> BuyerDomainService.updateProfile(
                 buyer, request.getName(), request.getPhone(), request.getCooperationStatus()));
+        accountDomainFacade.updateProfile(accountId, request.getName(), request.getPhone());
         return BuyerConverter.INSTANCE.toResponse(buyerDomainFacade.getById(buyerId));
     }
 
