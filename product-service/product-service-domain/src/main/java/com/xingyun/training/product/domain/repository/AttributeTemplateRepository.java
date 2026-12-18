@@ -15,4 +15,5 @@ public interface AttributeTemplateRepository {
     Optional<AttributeTemplate> findById(Long id);
     List<AttributeTemplate> listByCategoryId(Long categoryId);
     AttributeTemplate save(AttributeTemplate template);
+    boolean existsName(Long categoryId, String name);
 }

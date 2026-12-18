@@ -58,7 +58,8 @@ public interface ProductFacade {
             @RequestParam(name = "page", defaultValue = "1") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status);
+            @RequestParam(name = "status", required = false) String status,
+            @RequestParam(name = "categoryId", required = false) Long categoryId);
 
     @PutMapping("/api/products/{id}/on")
     ApiResponse<Void> onShelf(@PathVariable("id") Long id);

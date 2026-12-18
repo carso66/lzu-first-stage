@@ -15,7 +15,7 @@ import lombok.EqualsAndHashCode;
 public class Sku extends BaseEntity {
     private Long productId;
     private String spec;
-    private Long price;
-    private Integer stock;
+    private Price price;
+    private Stock stock;
     private Integer status;
 }

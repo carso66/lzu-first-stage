@@ -17,18 +17,22 @@ class ProductTest {
 
     @Test
     void productHoldsSkus() {
+        // Arrange
         Sku sku = new Sku();
-        sku.setPrice(1990L);
-        sku.setStock(10);
+        sku.setPrice(new Price(1990L));
+        sku.setStock(new Stock(10));
 
         Product product = new Product();
         product.setName("测试商品");
         product.setStatus(ProductStatus.DRAFT);
         product.setSkus(List.of(sku));
 
+        // Act
+
+        // Assert
         assertEquals("测试商品", product.getName());
         assertEquals(ProductStatus.DRAFT, product.getStatus());
         assertEquals(1, product.getSkus().size());
-        assertEquals(1990L, product.getSkus().get(0).getPrice());
+        assertEquals(1990L, product.getSkus().get(0).getPrice().cents());
     }
 }

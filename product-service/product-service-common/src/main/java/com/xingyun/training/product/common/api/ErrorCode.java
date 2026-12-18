@@ -18,6 +18,8 @@ public enum ErrorCode {
     CATEGORY_NAME_EXISTS(4002, "同级类目重名"),
     CATEGORY_CYCLE(4003, "类目不能成环"),
     ATTRIBUTE_REQUIRED(4004, "必填属性缺失"),
+    CATEGORY_DISABLED(4005, "类目已禁用"),
+    ATTRIBUTE_NAME_EXISTS(4006, "同类目属性名重复"),
     PRODUCT_NOT_FOUND(4101, "商品不存在"),
     SKU_NOT_FOUND(4201, "SKU 不存在"),
     STOCK_NOT_ENOUGH(4202, "库存不足");

@@ -3,6 +3,7 @@ package com.xingyun.training.user.application.facade.cmd.impl;
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
 import com.xingyun.training.user.client.domain.response.account.LoginResponse;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
@@ -21,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -116,5 +118,41 @@ class AccountCmdFacadeImplTest {
         assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
         verify(accountDomainFacade).getByAccount("nobody");
         verifyNoInteractions(passwordAbility, tokenAbility);
+    }
+
+    @Test
+    void shouldDelegatePasswordChangeToDomainFacade() {
+        // Arrange
+        when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setOldPassword("old-password");
+        request.setNewPassword("new-password");
+
+        // Act
+        facade.changePassword(1L, request);
+
+        // Assert
+        verify(accountDomainFacade).changePassword(1L, "old-password", "new-password", passwordAbility);
+    }
+
+    @Test
+    void shouldUpdateStatusWhenStatusCodeIsValid() {
+        // Arrange
+        // Act
+        facade.updateStatus(1L, UserStatusEnum.DISABLED.getCode());
+
+        // Assert
+        verify(accountDomainFacade).updateStatus(1L, UserStatusEnum.DISABLED);
+    }
+
+    @Test
+    void shouldRejectInvalidStatusWithoutUpdatingAccount() {
+        // Arrange
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.updateStatus(1L, 3));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), ex.getCode());
+        verify(accountDomainFacade, never()).updateStatus(any(), any());
     }
 }

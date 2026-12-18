@@ -5,6 +5,7 @@ import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
+import feign.FeignException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -40,6 +41,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.PARAM_ERROR.getCode(), message));
     }
 
+    @ExceptionHandler(FeignException.class)
+    public ResponseEntity<ApiResponse<Void>> handleFeign(FeignException e) {
+        int status = e.status() == 401 || e.status() == 403 ? e.status() : HttpStatus.SERVICE_UNAVAILABLE.value();
+        HttpStatus httpStatus = HttpStatus.valueOf(status);
+        int code = status == 401 ? ErrorCode.UNAUTHORIZED.getCode()
+                : status == 403 ? ErrorCode.FORBIDDEN.getCode() : status;
+        String message = status == 401 ? ErrorCode.UNAUTHORIZED.getMessage()
+                : status == 403 ? ErrorCode.FORBIDDEN.getMessage() : "依赖服务暂不可用";
+        return ResponseEntity.status(httpStatus).body(ApiResponse.error(code, message));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleOther(Exception e) {
         log.error("unexpected error", e);
@@ -52,7 +64,7 @@ public class GlobalExceptionHandler {
             case 401 -> HttpStatus.UNAUTHORIZED;
             case 403 -> HttpStatus.FORBIDDEN;
             case 404, 4001, 4101, 4201 -> HttpStatus.NOT_FOUND;
-            case 409, 4002, 4202 -> HttpStatus.CONFLICT;
+            case 409, 4002, 4006, 4202 -> HttpStatus.CONFLICT;
             case 500 -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.BAD_REQUEST;
         };
