@@ -3,6 +3,8 @@ package com.xingyun.training.product.server;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+import com.xingyun.training.user.client.facade.SellerFacade;
 
 /**
  * <p> @description 商品服务启动类。
@@ -12,6 +14,7 @@ import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
  **/
 @SpringBootApplication(scanBasePackages = "com.xingyun.training.product")
 @EnableDiscoveryClient
+@EnableFeignClients(clients = SellerFacade.class)
 public class ProductServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(ProductServiceApplication.class, args);

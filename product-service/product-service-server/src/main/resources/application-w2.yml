@@ -1,0 +1,16 @@
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        # 公司 Nacos 的 SDK 入口，提供 8848 和 9848。
+        server-addr: ${W2_NACOS_SERVER_ADDR:10.21.221.128:8848}
+        namespace: '220250946451'
+        group: DEFAULT_GROUP
+        ip: ${NACOS_INSTANCE_IP:}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+
+app:
+  user-service:
+    url: ${USER_SERVICE_URL:}

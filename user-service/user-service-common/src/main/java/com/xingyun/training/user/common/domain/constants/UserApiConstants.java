@@ -39,6 +39,8 @@ public final class UserApiConstants {
     public static final String PATH_BUYER_STATUS = "/{buyerId}/status";
     /** 相对路径：卖家详情 */
     public static final String PATH_SELLER_DETAIL = "/{sellerId}";
+    /** 相对路径：按关联账号查询卖家详情 */
+    public static final String PATH_SELLER_BY_ACCOUNT_ID = "/account/{accountId}";
     /** 相对路径：卖家状态 */
     public static final String PATH_SELLER_STATUS = "/{sellerId}/status";
     /** 路径变量：账号 id */
@@ -76,6 +78,8 @@ public final class UserApiConstants {
     public static final String SELLER_REGISTER = SELLER_BASE + "/register";
     /** 卖家详情 */
     public static final String SELLER_DETAIL = SELLER_BASE + "/{sellerId}";
+    /** 查询卖家详情（按关联账号 ID）。 */
+    public static final String SELLER_BY_ACCOUNT_ID = SELLER_BASE + PATH_SELLER_BY_ACCOUNT_ID;
     /** 卖家分页 */
     public static final String SELLER_PAGE = SELLER_BASE + "/page";
     /** 卖家状态 */

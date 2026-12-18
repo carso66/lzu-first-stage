@@ -5,16 +5,16 @@ DROP TABLE IF EXISTS category;
 
 CREATE TABLE category (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    parent_id BIGINT DEFAULT 0,
+    parent_id BIGINT NOT NULL DEFAULT 0,
     name VARCHAR(64) NOT NULL,
     level INT DEFAULT 1,
     sort INT DEFAULT 0,
     status TINYINT DEFAULT 1,
     created_at BIGINT,
     updated_at BIGINT,
-    version INT DEFAULT 0
+    version INT DEFAULT 0,
+    CONSTRAINT uk_category_parent_name UNIQUE (parent_id, name)
 );
-CREATE INDEX idx_category_parent ON category(parent_id);
 
 CREATE TABLE attribute_template (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -25,9 +25,9 @@ CREATE TABLE attribute_template (
     required_flag TINYINT DEFAULT 0,
     created_at BIGINT,
     updated_at BIGINT,
-    version INT DEFAULT 0
+    version INT DEFAULT 0,
+    CONSTRAINT uk_attribute_category_name UNIQUE (category_id, name)
 );
-CREATE INDEX idx_attribute_category ON attribute_template(category_id);
 
 CREATE TABLE product (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
