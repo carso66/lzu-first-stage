@@ -67,6 +67,15 @@ public class SellerController {
         return ResponseUtil.success(SellerVOConverter.INSTANCE.toVO(sellerFacade.detail(sellerId).getData()));
     }
 
+    /** 按登录账号 ID 查询卖家详情。 */
+    @Operation(summary = "按账号查询卖家详情", description = "需携带 Bearer Token，按关联账号 ID 查询卖家详情")
+    @GetMapping(UserApiConstants.PATH_SELLER_BY_ACCOUNT_ID)
+    public ApiResponse<SellerResponseVO> detailByAccountId(
+            @Parameter(description = "关联账号 ID", example = "2")
+            @PathVariable("accountId") Long accountId) {
+        return ResponseUtil.success(SellerVOConverter.INSTANCE.toVO(sellerFacade.detailByAccountId(accountId).getData()));
+    }
+
     /** 分页查询卖家。 */
     @Operation(summary = "分页查询卖家", description = "需携带 Bearer Token，按关键字与状态分页查询卖家（W1 作业待补全实现）")
     @GetMapping(UserApiConstants.PATH_PAGE)

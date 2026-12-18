@@ -133,6 +133,7 @@
                 <configuration>
                     <release>21</release>
                     <parameters>true</parameters>
+                    <forceJavacCompilerUse>true</forceJavacCompilerUse>
                     <annotationProcessorPaths>
                         <!-- 顺序不可调整：lombok -> lombok-mapstruct-binding -> mapstruct-processor -->
                         <path>

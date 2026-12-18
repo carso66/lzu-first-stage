@@ -13,7 +13,23 @@ java -jar product-service/product-service-server/target/product-service-server-1
 
 Swagger：http://localhost:8082/swagger-ui.html
 
-默认 `local` 使用内存 H2。独立 H2、Nacos 联调和 `dev` 启动见 [环境配置与启动](../tools/README.md)。
+默认 `local` 使用内存 H2，Nacos 发现关闭，便于单测与单体启动。
+
+### W2 Nacos 联调
+
+与 user-service 的 `dev` 环境共用同一注册中心，通过环境变量提供地址：
+
+```bash
+export NACOS_SERVER_ADDR=10.21.221.128:8848   # 训练环境 Nacos
+export NACOS_NAMESPACE=                        # 按分配填写，默认 public
+export NACOS_GROUP=LZU_DEV
+# 先启动 user-service（dev），再启动商品服务（w2）
+mvn -f product-service/pom.xml -DskipTests clean package
+java -jar product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar --spring.profiles.active=w2
+```
+
+- `app.user-service.url` 留空时，Feign 通过 Nacos 服务发现调用 `user-service`；本地无 Nacos 时可 `export USER_SERVICE_URL=http://127.0.0.1:8081` 直连。
+- 跨服务发布/上下架商品时，`RequestInterceptor` 会把当前请求的 `Authorization` 透传给 user-service 校验卖家启用状态。
 
 ## 范围
 

@@ -10,6 +10,8 @@ import lombok.Data;
  **/
 @Data
 public class CategoryUpdateRequest {
+    /** 新父类目 id；不传表示保留原父级，传 0 表示移到根级。 */
+    private Long parentId;
     private String name;
     private Integer sort;
     private Integer status;

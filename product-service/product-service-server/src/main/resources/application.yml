@@ -22,6 +22,9 @@ app:
   jwt:
     secret: training-user-service-secret-key-32bytes!!
     expire-minutes: 120
+  # 用户服务地址；为空时使用 Nacos 服务发现（跨服务校验卖家）。
+  user-service:
+    url: ${USER_SERVICE_URL:}
 
 springdoc:
   swagger-ui:
