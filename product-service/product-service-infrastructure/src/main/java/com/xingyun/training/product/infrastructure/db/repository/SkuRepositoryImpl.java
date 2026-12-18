@@ -1,0 +1,84 @@
+package com.xingyun.training.product.infrastructure.db.repository;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
+import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
+import com.xingyun.training.product.infrastructure.db.converter.SkuPOConverter;
+import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
+import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * <p> @description SKU 仓储实现。
+ *
+ * @author : 训练项目组
+ * @date : 2026-11-28
+ **/
+@Repository
+public class SkuRepositoryImpl implements SkuRepository {
+
+    private final SkuMapper skuMapper;
+
+    public SkuRepositoryImpl(SkuMapper skuMapper) {
+        this.skuMapper = skuMapper;
+    }
+
+    @Override
+    public Optional<Sku> findById(Long id) {
+        return Optional.ofNullable(skuMapper.selectById(id)).map(SkuPOConverter.INSTANCE::toDomain);
+    }
+
+    @Override
+    public List<Sku> listByProductId(Long productId) {
+        return skuMapper.selectList(new LambdaQueryWrapper<SkuPO>()
+                        .eq(SkuPO::getProductId, productId))
+                .stream().map(SkuPOConverter.INSTANCE::toDomain).toList();
+    }
+
+    @Override
+    public List<Sku> listByProductIds(List<Long> productIds) {
+        if (productIds == null || productIds.isEmpty()) {
+            return List.of();
+        }
+        return skuMapper.selectList(new LambdaQueryWrapper<SkuPO>()
+                        .in(SkuPO::getProductId, productIds))
+                .stream().map(SkuPOConverter.INSTANCE::toDomain).toList();
+    }
+
+    @Override
+    public Sku save(Sku sku) {
+        SkuPO po = SkuPOConverter.INSTANCE.toPO(sku);
+        if (po == null || po.getId() != null) {
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
+        long now = System.currentTimeMillis();
+        po.setCreatedAt(now);
+        po.setUpdatedAt(now);
+        po.setVersion(0);
+        skuMapper.insert(po);
+        sku.setId(po.getId());
+        sku.setCreatedAt(po.getCreatedAt());
+        sku.setUpdatedAt(po.getUpdatedAt());
+        sku.setVersion(po.getVersion());
+        return sku;
+    }
+
+    @Override
+    public boolean deductStock(Long skuId, int quantity) {
+        // UPDATE sku SET stock = stock - #{quantity}, updated_at = #{now}
+        // WHERE id = #{skuId} AND stock >= #{quantity} AND status = 1
+        int rows = skuMapper.update(null, new LambdaUpdateWrapper<SkuPO>()
+                .setSql("stock = stock - {0}", quantity)
+                .set(SkuPO::getUpdatedAt, System.currentTimeMillis())
+                .eq(SkuPO::getId, skuId)
+                .ge(SkuPO::getStock, quantity)
+                .eq(SkuPO::getStatus, 1));
+        return rows > 0;
+    }
+}

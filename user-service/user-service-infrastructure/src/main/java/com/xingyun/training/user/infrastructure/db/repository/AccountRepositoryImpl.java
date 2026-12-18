@@ -55,6 +55,16 @@ public class AccountRepositoryImpl implements AccountRepository {
     }
 
     /**
+     * 按手机号查询账号聚合。
+     */
+    @Override
+    public Optional<Account> findByPhone(String phone) {
+        AccountPO po = accountMapper.selectOne(new LambdaQueryWrapper<AccountPO>()
+                .eq(AccountPO::getPhone, phone));
+        return Optional.ofNullable(po).map(AccountPOConverter.INSTANCE::toDomain);
+    }
+
+    /**
      * 按账号 id 集合批量查询账号聚合列表。
      */
     @Override

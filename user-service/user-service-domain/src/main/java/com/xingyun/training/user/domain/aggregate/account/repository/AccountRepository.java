@@ -28,6 +28,11 @@ public interface AccountRepository {
     Optional<Account> findById(Long id);
 
     /**
+     * 按手机号查询账号聚合。
+     */
+    Optional<Account> findByPhone(String phone);
+
+    /**
      * 按账号 id 集合批量查询账号聚合列表。
      */
     List<Account> findByIds(Collection<Long> ids);

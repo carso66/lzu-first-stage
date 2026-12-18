@@ -2,6 +2,7 @@ package com.xingyun.training.user.application.facade.cmd.impl;
 
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
@@ -26,6 +27,8 @@ import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.service.AccountDomainService;
 import org.springframework.stereotype.Service;
+
+import java.util.Objects;
 
 /**
  * <p> @description 账号写操作门面：通过 AbilityProvider 选择密码/Token 实现。
@@ -94,17 +97,40 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     }
 
     /** 修改密码。 */
+    /** AI修改 */
     @Override
     public void changePassword(Long accountId, ChangePasswordRequest request) {
         // TODO 第一周作业：参考 AccountDomainFacade.changePassword
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        if (request == null) {
+            throw new BizException(UserServiceErrorCode.PARAM_ERROR);
+        }
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        if (!Objects.equals(current.getAccountId(), accountId)) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        accountDomainFacade.changePassword(accountId, request.getOldPassword(), request.getNewPassword(),
+                passwordAbilityProvider.getDefault());
     }
 
     /** 修改状态。 */
     @Override
     public void updateStatus(Long accountId, Integer status) {
         // TODO 第一周作业：UserStatusEnum.from + AccountDomainFacade.updateStatus
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        if (!Objects.equals(current.getAccountId(), accountId)) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        UserStatusEnum userStatus = UserStatusEnum.from(status);
+        if (userStatus == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        }
+        accountDomainFacade.updateStatus(accountId, userStatus);
     }
 
     /**

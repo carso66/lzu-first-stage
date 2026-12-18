@@ -31,6 +31,7 @@ public interface SellerConverter {
     @Mapping(target = "phone", ignore = true)
     @Mapping(target = "shopName", source = "sellerInfo.shopName")
     @Mapping(target = "status", ignore = true)
+    @Mapping(target = "createdAt", source = "createdAt")
     SellerResponse toResponse(Seller seller);
 
     /** 将卖家聚合转换为内部传输对象（手机号脱敏）。 */

@@ -22,4 +22,6 @@ public class SellerResponse {
     private String shopName;
     /** 1 启用，0 禁用 */
     private Integer status;
+    /** 创建时间 */
+    private Long createdAt;
 }

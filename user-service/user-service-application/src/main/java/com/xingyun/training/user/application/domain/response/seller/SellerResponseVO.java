@@ -30,4 +30,7 @@ public class SellerResponseVO {
     /** 状态 */
     @Schema(description = "卖家状态（1 启用 / 0 禁用）", example = "1")
     private Integer status;
+    /** 创建时间 */
+    @Schema(description = "创建时间（毫秒时间戳）", example = "1730000000000")
+    private Long createdAt;
 }

@@ -1,0 +1,15 @@
+spring:
+  config:
+    import: "nacos:user-service.yml?group=${spring.cloud.nacos.discovery.group}&refreshEnabled=false"
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        server-addr: nacos.lanzhou-test-mid.svc.cluster.local:8848
+        namespace: test
+        group: DEFAULT_GROUP
+      config:
+        server-addr: ${spring.cloud.nacos.discovery.server-addr}
+        namespace: ${spring.cloud.nacos.discovery.namespace}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}

@@ -15,6 +15,7 @@ CREATE TABLE category (
     version INT DEFAULT 0
 );
 CREATE INDEX idx_category_parent ON category(parent_id);
+CREATE UNIQUE INDEX uk_category_parent_name ON category(parent_id, name);
 
 CREATE TABLE attribute_template (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -28,6 +29,7 @@ CREATE TABLE attribute_template (
     version INT DEFAULT 0
 );
 CREATE INDEX idx_attribute_category ON attribute_template(category_id);
+CREATE UNIQUE INDEX uk_attribute_category_name ON attribute_template(category_id, name);
 
 CREATE TABLE product (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -53,3 +55,4 @@ CREATE TABLE sku (
     version INT DEFAULT 0
 );
 CREATE INDEX idx_sku_product ON sku(product_id);
+CREATE UNIQUE INDEX uk_sku_product_spec ON sku(product_id, spec);
