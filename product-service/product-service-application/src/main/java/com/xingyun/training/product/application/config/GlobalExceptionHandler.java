@@ -3,13 +3,19 @@ package com.xingyun.training.product.application.config;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import java.util.Locale;
 
 /**
  * <p> @description Web/异常配置。
@@ -29,8 +35,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicate(DuplicateKeyException e) {
+        String detail = String.valueOf(e.getMostSpecificCause().getMessage()).toLowerCase(Locale.ROOT);
+        ErrorCode code = detail.contains("uk_category_parent_name")
+                ? ErrorCode.CATEGORY_NAME_EXISTS : ErrorCode.CONFLICT;
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(ErrorCode.CONFLICT.getCode(), "数据已存在"));
+                .body(ApiResponse.error(code.getCode(), code.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -38,6 +47,14 @@ public class GlobalExceptionHandler {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .findFirst().map(err -> err.getField() + " " + err.getDefaultMessage()).orElse("参数错误");
         return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.PARAM_ERROR.getCode(), message));
+    }
+
+    /** 请求格式、路径或查询参数无法绑定时，统一返回 400。 */
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            HandlerMethodValidationException.class, ConstraintViolationException.class})
+    public ResponseEntity<ApiResponse<Void>> handleInvalidParameter(Exception e) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                ErrorCode.PARAM_ERROR.getCode(), ErrorCode.PARAM_ERROR.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

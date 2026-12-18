@@ -11,6 +11,8 @@ import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.constants.PageConstants;
+import com.xingyun.training.product.common.constants.ProductApiConstants;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,46 +32,47 @@ import java.util.List;
 @FeignClient(name = "product-service", contextId = "productFacade")
 public interface ProductFacade {
 
-    @PostMapping("/api/categories")
+    @PostMapping(ProductApiConstants.CATEGORY_BASE)
     ApiResponse<CategoryResponse> createCategory(@RequestBody CategoryCreateRequest request);
 
-    @PutMapping("/api/categories/{id}")
+    @PutMapping(ProductApiConstants.CATEGORY_ITEM)
     ApiResponse<CategoryResponse> updateCategory(@PathVariable("id") Long id,
                                                  @RequestBody CategoryUpdateRequest request);
 
-    @GetMapping("/api/categories/tree")
+    @GetMapping(ProductApiConstants.CATEGORY_TREE)
     ApiResponse<List<CategoryResponse>> categoryTree();
 
-    @PostMapping("/api/attribute-templates")
+    @PostMapping(ProductApiConstants.ATTRIBUTE_TEMPLATES)
     ApiResponse<AttributeTemplateResponse> createAttributeTemplate(@RequestBody AttributeTemplateCreateRequest request);
 
-    @GetMapping("/api/attribute-templates")
+    @GetMapping(ProductApiConstants.ATTRIBUTE_TEMPLATES)
     ApiResponse<List<AttributeTemplateResponse>> listAttributeTemplates(
-            @RequestParam(name = "categoryId", required = false) Long categoryId);
+            @RequestParam(name = PageConstants.PARAM_CATEGORY_ID, required = false) Long categoryId);
 
-    @PostMapping("/api/products")
+    @PostMapping(ProductApiConstants.PRODUCT_BASE)
     ApiResponse<ProductResponse> createProduct(@RequestBody ProductCreateRequest request);
 
-    @GetMapping("/api/products/{id}")
+    @GetMapping(ProductApiConstants.PRODUCT_ITEM)
     ApiResponse<ProductResponse> detail(@PathVariable("id") Long id);
 
-    @GetMapping("/api/products/page")
+    @GetMapping(ProductApiConstants.PRODUCT_PAGE)
     ApiResponse<PageResult<ProductResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status);
+            @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
+            @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
+            @RequestParam(name = PageConstants.PARAM_KEYWORD, required = false) String keyword,
+            @RequestParam(name = PageConstants.PARAM_STATUS, required = false) String status,
+            @RequestParam(name = PageConstants.PARAM_CATEGORY_ID, required = false) Long categoryId);
 
-    @PutMapping("/api/products/{id}/on")
+    @PutMapping(ProductApiConstants.PRODUCT_ON)
     ApiResponse<Void> onShelf(@PathVariable("id") Long id);
 
-    @PutMapping("/api/products/{id}/off")
+    @PutMapping(ProductApiConstants.PRODUCT_OFF)
     ApiResponse<Void> offShelf(@PathVariable("id") Long id);
 
-    @GetMapping("/internal/skus/{skuId}")
+    @GetMapping(ProductApiConstants.SKU_DETAIL)
     ApiResponse<SkuResponse> getSku(@PathVariable("skuId") Long skuId);
 
-    @PostMapping("/internal/skus/{skuId}/deduct")
+    @PostMapping(ProductApiConstants.SKU_DEDUCT)
     ApiResponse<Boolean> deductStock(@PathVariable("skuId") Long skuId,
                                      @RequestBody StockDeductRequest request);
 }
