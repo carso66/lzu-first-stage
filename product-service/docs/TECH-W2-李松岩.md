@@ -389,7 +389,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -534,7 +534,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -599,7 +599,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -783,9 +783,9 @@ sequenceDiagram
 
 ### 8.3 卖家身份与跨服务调用
 
-发布、上架和下架前都从 `UserContextHolder` 读取账号和角色，非卖家拒绝操作。领域层通过 `UserAbility.isSellerEnabled(accountId)` 检查卖家。`UserAbilityImpl` 调用 `UserProxy`，由 OpenFeign 按账号查询用户服务中的卖家资料，并核对返回的 `accountId` 与登录账号一致且状态为启用。Feign 使用 Nacos 发现 `user-service`，由该客户端的 `RequestInterceptor` 透传当前请求的 Authorization。
+发布、上架和下架前都从 `UserContextHolder` 读取账号和角色，非卖家拒绝操作。应用编排通过 `UserAbilityProvider` 获取领域层定义的 `UserAbility`，调用 `isSellerEnabled(accountId)` 检查卖家。`UserAbilityImpl` 调用 `UserProxy` Feign 接口，按账号查询用户服务中的卖家资料，并核对返回的 `accountId` 与登录账号一致且卖家状态为启用，不额外校验账号本身的启用状态。Feign 使用 Nacos 发现 `user-service`，由该客户端的 `RequestInterceptor` 透传当前请求的 Authorization。
 
-**账号映射**　商品服务调用 [SellerFacade.detailByAccountId](../../user-service/user-service-client/src/main/java/com/xingyun/training/user/client/facade/SellerFacade.java)，由用户服务按 `seller.account_id` 查找资料。`accountId` 与独立自增的 `seller.id` 是不同字段，调用方校验返回的 `accountId` 与登录账号一致，并核对卖家启用状态。
+**账号映射**　商品服务通过 [UserProxy.findSellerByAccountId](../product-service-infrastructure-port/src/main/java/com/xingyun/training/product/infrastructure/port/rpc/user/UserProxy.java) 调用用户服务的按账号查询卖家接口，路径与响应类型复用用户服务契约，由用户服务按 `seller.account_id` 查找资料。`accountId` 与独立自增的 `seller.id` 是不同字段，调用方校验返回的 `accountId` 与登录账号一致，并核对卖家启用状态。
 
 卖家缺失、归属不符或已禁用时拒绝当前商品操作并返回 403。凭证失效返回 401。远程超时或无可用实例时终止当前操作并记录调用失败，按现有系统异常路径处理。日志避免记录完整 Token。
 
@@ -880,8 +880,8 @@ mvn -f product-service/pom.xml clean test
 
 ## 11. 发布与回滚
 
-- **本地验证**　商品服务监听 8082。默认使用内存 H2，关闭 Nacos 注册发现。检查 `/actuator/health` 和 `/swagger-ui.html`。
-- **联调准备**　按当前资源文件启用 `mysql` 和 `nacos` 配置。先准备 `mall_product`，确认用户服务 8081 与商品服务 8082 可被发现。接入 Feign 客户端扫描与 Token 透传后，执行登录、卖家查询、发布、上架和扣减。
+- **本地验证**　商品服务监听 8082，`product-service-server/pom.xml` 已启用 `spring-boot-maven-plugin` 支持 `java -jar` 启动。`application.yml` 默认 `spring.profiles.default: w2`，使用内存 H2（`mall_product`）并按 `application-w2.yml` 注册到内网 Nacos（`10.21.221.128:8848`，namespace `220250946451`）；离线单元测试通过 `src/test/resources/config/application-w2.properties` 关闭 Nacos 注册发现，无 Nacos 独立启动可传 `--spring.cloud.nacos.discovery.enabled=false`。检查 `/actuator/health` 和 `/swagger-ui.html`。
+- **联调准备**　内网 Nacos + H2 联调直接使用默认 `w2` 配置即可；如需本地 Nacos（`127.0.0.1:8848`）或 MySQL，可分别启用 `nacos`（`application-nacos.yml`）与 `mysql` 配置并预先准备 `mall_product`。确认用户服务 8081 与商品服务 8082 在 Nacos 可被发现且已接入 Feign 客户端扫描与 Token 透传后，执行登录、卖家查询、发布、上架和扣减。
 - **数据变更**　当前 `schema.sql` 包含删表重建语句，仅用于可重建的测试库。MySQL 配置已关闭自动初始化。持久库先备份并检查重复数据，再单独执行增量建表或索引变更。
 - **回滚**　恢复上一可用应用版本及对应配置，保留兼容字段与业务记录。对照发布前后的库存与交易记录核实已提交扣减，避免回滚代码时覆盖真实库存变化。
 
