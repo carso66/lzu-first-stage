@@ -14,7 +14,7 @@ import java.util.Optional;
  **/
 public interface ProductRepository {
     Optional<Product> findById(Long id);
-    PageResult<Product> page(int page, int size, String keyword, ProductStatus status);
+    PageResult<Product> page(int page, int size, String keyword, ProductStatus status,Long categoryId);
     Product save(Product product);
     void updateStatus(Long id, ProductStatus status);
 }

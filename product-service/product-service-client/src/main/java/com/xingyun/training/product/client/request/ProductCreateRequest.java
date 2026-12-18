@@ -1,5 +1,6 @@
 package com.xingyun.training.product.client.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,7 @@ public class ProductCreateRequest {
     @NotNull(message = "类目不能为空")
     private Long categoryId;
     private Map<String, String> attributes;
+    @Valid
     @NotEmpty(message = "至少一个 SKU")
-    private List<SkuRequest> skus;
+    private List<@NotNull(message = "SKU不能为空") SkuRequest> skus;
 }

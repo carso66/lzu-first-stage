@@ -14,7 +14,7 @@ import lombok.Data;
 public class SkuRequest {
     private String spec;
     @NotNull(message = "价格不能为空")
-    @Min(value = 0, message = "价格不能为负")
+    @Min(value = 1, message = "价格至少为0.01元")
     private Long price;
     @NotNull(message = "库存不能为空")
     @Min(value = 0, message = "库存不能为负")
