@@ -11,6 +11,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.Collection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -38,9 +39,47 @@ class UserFeignConfigurationTest {
 
         // Act
         new UserFeignConfiguration().authorizationForwardingInterceptor().apply(template);
+
         // Assert
         assertTrue(template.headers().containsKey(AuthConstants.TOKEN_HEADER));
         Collection<String> headers = template.headers().get(AuthConstants.TOKEN_HEADER);
         assertEquals("Bearer demo-token", headers.iterator().next());
+    }
+
+    /** 无 HTTP 请求上下文时跳过透传，不抛出异常。 */
+    @Test
+    void skipsForwardingWhenRequestContextIsMissing() {
+        // Arrange
+        RequestTemplate template = new RequestTemplate();
+
+        // Act
+        new UserFeignConfiguration().authorizationForwardingInterceptor().apply(template);
+
+        // Assert
+        assertFalse(template.headers().containsKey(AuthConstants.TOKEN_HEADER));
+    }
+
+    /** 入站请求缺失或为空白 Authorization 时不写入下游请求头。 */
+    @Test
+    void skipsForwardingWhenAuthorizationHeaderIsMissingOrBlank() {
+        // Arrange
+        MockHttpServletRequest missingHeaderRequest = new MockHttpServletRequest();
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(missingHeaderRequest));
+        RequestTemplate templateWithoutHeader = new RequestTemplate();
+
+        MockHttpServletRequest blankHeaderRequest = new MockHttpServletRequest();
+        blankHeaderRequest.addHeader(AuthConstants.TOKEN_HEADER, "   ");
+        RequestTemplate templateWithBlankHeader = new RequestTemplate();
+
+        var interceptor = new UserFeignConfiguration().authorizationForwardingInterceptor();
+
+        // Act
+        interceptor.apply(templateWithoutHeader);
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(blankHeaderRequest));
+        interceptor.apply(templateWithBlankHeader);
+
+        // Assert
+        assertFalse(templateWithoutHeader.headers().containsKey(AuthConstants.TOKEN_HEADER));
+        assertFalse(templateWithBlankHeader.headers().containsKey(AuthConstants.TOKEN_HEADER));
     }
 }
