@@ -6,13 +6,17 @@ import com.xingyun.training.product.application.facade.domain.ProductDomainFacad
 import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.domain.ability.UserAbility;
+import com.xingyun.training.product.domain.model.category.Category;
+import com.xingyun.training.product.domain.model.product.Product;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.util.List;
 
@@ -48,6 +52,50 @@ class ProductCmdFacadeImplTest {
     }
 
     @Test
+    void propagatesServiceUnavailableBeforeTouchingRepository() {
+        // Arrange
+        UserContext.set(loginUser("SELLER", 42L));
+        when(userAbility.isSellerEnabled(42L))
+                .thenThrow(new BizException(ProductServiceErrorCode.SERVICE_UNAVAILABLE));
+
+        // Act
+        BizException exception = assertThrows(BizException.class, () -> facade.create(request()));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.SERVICE_UNAVAILABLE.getCode(), exception.getCode());
+        verify(productDomainFacade, never()).create(any());
+        verify(categoryDomainFacade, never()).getById(any());
+    }
+
+    @Test
+    void createPersistsDraftWithExplicitSkuStatus() {
+        // Arrange
+        UserContext.set(loginUser("SELLER", 42L));
+        when(userAbility.isSellerEnabled(42L)).thenReturn(true);
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        Category category = new Category();
+        category.setId(1L);
+        category.setStatus(CommonStatus.ENABLED);
+        when(categoryDomainFacade.getById(1L)).thenReturn(category);
+        when(attributeTemplateDomainFacade.listByCategory(1L)).thenReturn(List.of());
+        when(productDomainFacade.create(any())).thenAnswer(invocation -> {
+            Product product = invocation.getArgument(0);
+            product.setId(100L);
+            return product;
+        });
+
+        // Act
+        var response = facade.create(request());
+
+        // Assert
+        assertEquals(100L, response.getId());
+        assertEquals("DRAFT", response.getStatus());
+        assertEquals(1, response.getSkus().size());
+        assertEquals(1, response.getSkus().get(0).getStatus());
+        verify(productDomainFacade).create(any());
+    }
+
+    @Test
     void rejectsDisabledSellerBeforeTouchingRepository() {
         // Arrange
         UserContext.set(loginUser("SELLER", 42L));
@@ -57,7 +105,7 @@ class ProductCmdFacadeImplTest {
         BizException exception = assertThrows(BizException.class, () -> facade.create(request()));
 
         // Assert
-        assertEquals(ErrorCode.FORBIDDEN.getCode(), exception.getCode());
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), exception.getCode());
         verify(productDomainFacade, never()).create(any());
         verify(categoryDomainFacade, never()).getById(any());
         verify(attributeTemplateDomainFacade, never()).listByCategory(any());
@@ -72,7 +120,7 @@ class ProductCmdFacadeImplTest {
         BizException exception = assertThrows(BizException.class, () -> facade.create(request()));
 
         // Assert
-        assertEquals(ErrorCode.FORBIDDEN.getCode(), exception.getCode());
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), exception.getCode());
         verify(userAbility, never()).isSellerEnabled(any());
         verify(productDomainFacade, never()).create(any());
     }
@@ -86,7 +134,7 @@ class ProductCmdFacadeImplTest {
         BizException exception = assertThrows(BizException.class, () -> facade.create(request()));
 
         // Assert
-        assertEquals(ErrorCode.UNAUTHORIZED.getCode(), exception.getCode());
+        assertEquals(ProductServiceErrorCode.UNAUTHORIZED.getCode(), exception.getCode());
         verify(productDomainFacade, never()).create(any());
     }
 
@@ -99,6 +147,7 @@ class ProductCmdFacadeImplTest {
         sku.setSpec("白色 M 码");
         sku.setPrice(9900L);
         sku.setStock(10);
+        sku.setStatus(1);
         ProductCreateRequest request = new ProductCreateRequest();
         request.setName("纯棉短袖T恤");
         request.setCategoryId(1L);

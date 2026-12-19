@@ -1,6 +1,6 @@
 package com.xingyun.training.product.domain.service;
 
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import org.junit.jupiter.api.Test;
 
@@ -23,14 +23,14 @@ class AttributeTemplateDomainServiceTest {
 
     @Test
     void nameAvailableRejectsDuplicateWithConflict() {
-        assertEquals(ErrorCode.CONFLICT.getCode(),
+        assertEquals(ProductServiceErrorCode.CONFLICT.getCode(),
                 assertThrows(BizException.class,
                         () -> AttributeTemplateDomainService.assertNameAvailable(true)).getCode());
     }
 
     @Test
     void categoryMustExist() {
-        assertEquals(ErrorCode.CATEGORY_NOT_FOUND.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_NOT_FOUND.getCode(),
                 assertThrows(BizException.class,
                         () -> AttributeTemplateDomainService.assertCategoryExists(false)).getCode());
         assertDoesNotThrow(() -> AttributeTemplateDomainService.assertCategoryExists(true));

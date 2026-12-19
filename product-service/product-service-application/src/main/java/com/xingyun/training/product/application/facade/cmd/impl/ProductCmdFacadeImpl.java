@@ -9,8 +9,8 @@ import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
-import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.ability.UserAbility;
@@ -37,9 +37,6 @@ import java.util.List;
  **/
 @Service
 public class ProductCmdFacadeImpl implements ProductCmdFacade {
-
-    /** SKU 默认启用状态。 */
-    private static final int SKU_ENABLED = 1;
 
     private final ProductDomainFacade productDomainFacade;
     private final CategoryDomainFacade categoryDomainFacade;
@@ -103,7 +100,7 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
         return productDomainFacade.deductStock(skuId, quantity);
     }
 
-    /** 构建商品聚合（价格/库存经值对象校验后落库）。 */
+    /** 构建商品聚合（价格/库存经值对象构造校验）。 */
     private Product buildProduct(ProductCreateRequest request) {
         Product product = new Product();
         product.setName(request.getName());
@@ -115,9 +112,9 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
         for (SkuRequest skuRequest : request.getSkus()) {
             Sku sku = new Sku();
             sku.setSpec(skuRequest.getSpec());
-            sku.setPrice(Price.of(skuRequest.getPrice()).getCents());
-            sku.setStock(Stock.of(skuRequest.getStock()).getQuantity());
-            sku.setStatus(SKU_ENABLED);
+            sku.setPrice(Price.of(skuRequest.getPrice()));
+            sku.setStock(Stock.of(skuRequest.getStock()));
+            sku.setStatus(skuRequest.getStatus());
             skus.add(sku);
         }
         product.setSkus(skus);
@@ -128,13 +125,13 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     private void requireEnabledSeller() {
         LoginUser loginUser = UserContext.get();
         if (loginUser == null) {
-            throw new BizException(ErrorCode.UNAUTHORIZED);
+            throw new BizException(ProductServiceErrorCode.UNAUTHORIZED);
         }
         if (!"SELLER".equals(loginUser.getRole())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "仅卖家可操作商品");
+            throw new BizException(ProductServiceErrorCode.FORBIDDEN);
         }
         if (!userAbility.isSellerEnabled(loginUser.getAccountId())) {
-            throw new BizException(ErrorCode.FORBIDDEN, "卖家不存在或已禁用");
+            throw new BizException(ProductServiceErrorCode.FORBIDDEN);
         }
     }
 }

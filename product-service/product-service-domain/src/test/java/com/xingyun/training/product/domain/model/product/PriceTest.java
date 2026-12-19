@@ -1,6 +1,6 @@
 package com.xingyun.training.product.domain.model.product;
 
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import org.junit.jupiter.api.Test;
 
@@ -27,11 +27,11 @@ class PriceTest {
     @Test
     void rejectsNullZeroAndNegative() {
         // Act + Assert
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class, () -> Price.of(null)).getCode());
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class, () -> Price.of(0L)).getCode());
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class, () -> Price.of(-1L)).getCode());
     }
 }

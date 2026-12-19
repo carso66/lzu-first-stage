@@ -2,56 +2,72 @@ package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
+import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.model.product.Product;
 import com.xingyun.training.product.domain.model.product.Sku;
+import org.mapstruct.AfterMapping;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.factory.Mappers;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * <p> @description 商品 Domain -> Response 转换器（静态 INSTANCE），含 SKU 列表映射。
- *
- * @author : 训练项目组
- * @date : 2026-12-16
- **/
-public final class ProductConverter {
+ * 商品 Domain -> Response 转换器（MapStruct 静态 INSTANCE），派生 SKU 可售状态。
+ */
+@Mapper(builder = @Builder(disableBuilder = true))
+public interface ProductConverter {
 
-    /** 静态转换器实例。 */
-    public static final ProductConverter INSTANCE = new ProductConverter();
+    ProductConverter INSTANCE = Mappers.getMapper(ProductConverter.class);
 
-    private ProductConverter() {
+    @Mapping(target = "skus", source = "skus")
+    ProductResponse toResponse(Product product);
+
+    default String statusToName(ProductStatus status) {
+        return status == null ? null : status.name();
     }
 
-    /** 将商品聚合转换为响应对象（含 SKU 列表）。 */
-    public ProductResponse toResponse(Product product) {
-        if (product == null) {
-            return null;
-        }
-        ProductResponse response = new ProductResponse();
-        response.setId(product.getId());
-        response.setName(product.getName());
-        response.setCategoryId(product.getCategoryId());
-        response.setStatus(product.getStatus() == null ? null : product.getStatus().name());
-        if (product.getAttributes() != null) {
-            response.setAttributes(new LinkedHashMap<>(product.getAttributes()));
-        }
-        List<Sku> skus = product.getSkus();
-        response.setSkus(skus == null ? null : skus.stream().map(this::toSkuResponse).toList());
-        return response;
-    }
+    @Mapping(target = "price", source = "price.cents")
+    @Mapping(target = "stock", source = "stock.quantity")
+    @Mapping(target = "productStatus", ignore = true)
+    @Mapping(target = "available", ignore = true)
+    SkuResponse toSkuResponse(Sku sku);
 
-    /** 将 SKU 实体转换为响应对象。 */
-    public SkuResponse toSkuResponse(Sku sku) {
+    /** 补齐单个 SKU 的所属商品状态与派生可售状态。 */
+    default SkuResponse toSkuResponse(Sku sku, Product product) {
         if (sku == null) {
             return null;
         }
-        SkuResponse response = new SkuResponse();
-        response.setId(sku.getId());
-        response.setProductId(sku.getProductId());
-        response.setSpec(sku.getSpec());
-        response.setPrice(sku.getPrice());
-        response.setStock(sku.getStock());
-        response.setStatus(sku.getStatus());
+        SkuResponse response = toSkuResponse(sku);
+        ProductStatus status = product == null ? null : product.getStatus();
+        response.setProductStatus(status == null ? null : status.name());
+        response.setAvailable(status == ProductStatus.ON
+                && sku.getStatus() != null && sku.getStatus() == 1
+                && sku.getStock() != null && sku.getStock().getQuantity() > 0);
         return response;
+    }
+
+    /** 补齐商品详情中各 SKU 的所属商品状态与派生可售状态。 */
+    @AfterMapping
+    default void fillSkuAvailability(Product product, @MappingTarget ProductResponse response) {
+        List<Sku> skus = product.getSkus();
+        List<SkuResponse> responses = response.getSkus();
+        if (skus == null || responses == null) {
+            return;
+        }
+        for (int i = 0; i < skus.size() && i < responses.size(); i++) {
+            Sku sku = skus.get(i);
+            SkuResponse skuResponse = responses.get(i);
+            if (sku == null || skuResponse == null) {
+                continue;
+            }
+            ProductStatus status = product.getStatus();
+            skuResponse.setProductStatus(status == null ? null : status.name());
+            skuResponse.setAvailable(status == ProductStatus.ON
+                    && sku.getStatus() != null && sku.getStatus() == 1
+                    && sku.getStock() != null && sku.getStock().getQuantity() > 0);
+        }
     }
 }

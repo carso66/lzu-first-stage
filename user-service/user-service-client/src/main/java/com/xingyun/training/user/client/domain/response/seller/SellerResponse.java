@@ -22,4 +22,6 @@ public class SellerResponse {
     private String shopName;
     /** 1 启用，0 禁用 */
     private Integer status;
+    /** 有效启用：账号存在且启用、角色为 SELLER、卖家档案存在且启用 */
+    private Boolean effectiveEnabled;
 }

@@ -23,7 +23,7 @@ class UserAbilityImplTest {
     void returnsTrueForEnabledSellerOwnedByAccount() {
         // Arrange
         UserProxy userProxy = mock(UserProxy.class);
-        when(userProxy.findSellerByAccountId(42L)).thenReturn(seller(42L, 1));
+        when(userProxy.findSellerByAccountId(42L)).thenReturn(seller(42L, true));
         UserAbilityImpl ability = new UserAbilityImpl(userProxy);
 
         // Act + Assert
@@ -36,14 +36,25 @@ class UserAbilityImplTest {
         // Arrange
         UserProxy userProxy = mock(UserProxy.class);
         when(userProxy.findSellerByAccountId(1L)).thenReturn(null);
-        when(userProxy.findSellerByAccountId(2L)).thenReturn(seller(2L, 0));
-        when(userProxy.findSellerByAccountId(3L)).thenReturn(seller(99L, 1));
+        when(userProxy.findSellerByAccountId(2L)).thenReturn(seller(2L, false));
+        when(userProxy.findSellerByAccountId(3L)).thenReturn(seller(99L, true));
         UserAbilityImpl ability = new UserAbilityImpl(userProxy);
 
         // Act + Assert
         assertFalse(ability.isSellerEnabled(1L));
         assertFalse(ability.isSellerEnabled(2L));
         assertFalse(ability.isSellerEnabled(3L));
+    }
+
+    @Test
+    void returnsFalseWhenStatusEnabledButEffectiveDisabled() {
+        UserProxy userProxy = mock(UserProxy.class);
+        SellerResponse seller = seller(42L, false);
+        seller.setStatus(1);
+        when(userProxy.findSellerByAccountId(42L)).thenReturn(seller);
+        UserAbilityImpl ability = new UserAbilityImpl(userProxy);
+
+        assertFalse(ability.isSellerEnabled(42L));
     }
 
     @Test
@@ -57,10 +68,11 @@ class UserAbilityImplTest {
         verify(userProxy, never()).findSellerByAccountId(null);
     }
 
-    private SellerResponse seller(Long accountId, int status) {
+    private SellerResponse seller(Long accountId, boolean effectiveEnabled) {
         SellerResponse seller = new SellerResponse();
         seller.setAccountId(accountId);
-        seller.setStatus(status);
+        seller.setStatus(effectiveEnabled ? 1 : 0);
+        seller.setEffectiveEnabled(effectiveEnabled);
         return seller;
     }
 }

@@ -2,7 +2,7 @@ package com.xingyun.training.product.common.util;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 
 import java.util.List;
@@ -29,7 +29,7 @@ public final class JsonUtils {
         try {
             return MAPPER.writeValueAsString(value);
         } catch (Exception e) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "JSON 序列化失败");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 
@@ -42,7 +42,7 @@ public final class JsonUtils {
             return MAPPER.readValue(json, new TypeReference<Map<String, String>>() {
             });
         } catch (Exception e) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "JSON 解析失败");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 
@@ -55,7 +55,7 @@ public final class JsonUtils {
             return MAPPER.readValue(json, new TypeReference<List<String>>() {
             });
         } catch (Exception e) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "JSON 解析失败");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 }
