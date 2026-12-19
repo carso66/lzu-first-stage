@@ -64,6 +64,7 @@ public class GlobalExceptionHandler {
             return HttpStatus.FORBIDDEN;
         }
         if (code == UserServiceErrorCode.NOT_FOUND.getCode()
+                || code == UserServiceErrorCode.ACCOUNT_NOT_FOUND.getCode()
                 || code == UserServiceErrorCode.BUYER_NOT_FOUND.getCode()
                 || code == UserServiceErrorCode.SELLER_NOT_FOUND.getCode()) {
             return HttpStatus.NOT_FOUND;

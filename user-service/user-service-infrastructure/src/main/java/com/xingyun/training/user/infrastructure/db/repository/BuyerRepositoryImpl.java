@@ -40,7 +40,15 @@ public class BuyerRepositoryImpl implements BuyerRepository {
      */
     @Override
     public Optional<Buyer> findById(Long id) {
-        return Optional.ofNullable(buyerMapper.selectById(id)).map(BuyerPOConverter.INSTANCE::toDomain);
+        BuyerPO po = buyerMapper.selectById(id);
+
+        if (po == null) {
+            return Optional.empty();
+        }
+
+        Buyer buyer = BuyerPOConverter.INSTANCE.toDomain(po);
+
+        return Optional.of(buyer);
     }
 
     /**
@@ -102,7 +110,6 @@ public class BuyerRepositoryImpl implements BuyerRepository {
         Buyer before = findById(id).orElseThrow(() -> new BizException(UserServiceErrorCode.BUYER_NOT_FOUND));
         Buyer after = BuyerPOConverter.INSTANCE.toDomain(BuyerPOConverter.INSTANCE.toPO(before));
         consumer.accept(after);
-
         // 只 set 发生变化的字段，避免把未修改字段一起覆盖
         BuyerPO po = new BuyerPO();
         po.setId(id);
@@ -131,7 +138,6 @@ public class BuyerRepositoryImpl implements BuyerRepository {
         po.setUpdatedAt(System.currentTimeMillis());
         buyerMapper.updateById(po);
     }
-
     /**
      * 只更新 status 字段，避免整对象覆盖。
      */

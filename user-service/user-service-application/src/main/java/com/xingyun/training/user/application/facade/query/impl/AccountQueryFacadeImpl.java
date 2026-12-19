@@ -1,12 +1,12 @@
 package com.xingyun.training.user.application.facade.query.impl;
-
+import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import java.util.ArrayList;
+import java.util.List;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.query.AccountQueryFacade;
 import com.xingyun.training.user.client.domain.response.account.AccountResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
-import com.xingyun.training.user.common.exception.BizException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +33,22 @@ public class AccountQueryFacadeImpl implements AccountQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<AccountResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 BuyerQueryFacadeImpl.page
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+            // 1. 调用已有能力，查询这一页账号
+            PageResult<Account> result =
+                    accountDomainFacade.page(page, size, keyword, status);
+            // 2. 将账号列表转换成响应列表
+            List<AccountResponse> responseList = new ArrayList<>();
+            for (Account account : result.getList()) {
+                AccountResponse response =
+                        AccountConverter.INSTANCE.toResponse(account);
+                responseList.add(response);
+            }
+            // 3. 保留分页信息，返回转换后的结果
+            return PageResult.of(
+                    responseList,
+                    result.getTotal(),
+                    result.getPage(),
+                    result.getSize()
+            );
     }
 }

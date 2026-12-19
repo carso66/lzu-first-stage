@@ -4,6 +4,7 @@ import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
+import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.response.account.LoginResponse;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.common.enums.account.UserTypeEnum;
@@ -32,6 +33,32 @@ import static org.mockito.Mockito.when;
  * @date : 2026-11-28
  **/
 class AccountCmdFacadeImplTest {
+
+    @Test
+    void changePasswordUsesConfiguredPasswordAbility() {
+        when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setOldPassword("old");
+        request.setNewPassword("new");
+        facade.changePassword(1L, request);
+        verify(accountDomainFacade).changePassword(1L, "old", "new", passwordAbility);
+    }
+
+    @Test
+    void updateStatusConvertsCodeToEnum() {
+        facade.updateStatus(1L, 0);
+        verify(accountDomainFacade).updateStatus(1L, UserStatusEnum.DISABLED);
+    }
+
+    @Test
+    void invalidAndNullStatusDoNotReachDomain() {
+        for (Integer status : java.util.Arrays.asList(null, -1, 2)) {
+            BizException exception = assertThrows(BizException.class,
+                    () -> facade.updateStatus(1L, status));
+            assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), exception.getCode());
+        }
+        verifyNoInteractions(accountDomainFacade);
+    }
 
     private final AccountDomainFacade accountDomainFacade = mock(AccountDomainFacade.class);
     private final PasswordAbility passwordAbility = mock(PasswordAbility.class);
