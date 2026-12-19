@@ -30,4 +30,7 @@ public class SellerResponseVO {
     /** 状态 */
     @Schema(description = "卖家状态（1 启用 / 0 禁用）", example = "1")
     private Integer status;
+    /** 有效启用：账号存在且启用、角色为 SELLER、卖家档案存在且启用 */
+    @Schema(description = "有效启用状态", example = "true")
+    private Boolean effectiveEnabled;
 }
