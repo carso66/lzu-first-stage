@@ -1,7 +1,7 @@
 package com.xingyun.training.product.domain.model.product;
 
-import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import lombok.Value;
 
 /**
@@ -23,7 +23,7 @@ public class Stock {
     /** 根据非负整数构造库存，null 或负数拒绝。 */
     public static Stock of(Integer quantity) {
         if (quantity == null || quantity < 0) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "库存必须为非负整数");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         return new Stock(quantity);
     }

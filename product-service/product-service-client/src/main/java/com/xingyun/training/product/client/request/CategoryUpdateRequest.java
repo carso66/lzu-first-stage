@@ -1,12 +1,14 @@
 package com.xingyun.training.product.client.request;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.Data;
 
 /**
- * <p> @description 请求参数。
+ * <p> @description 修改类目请求参数。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
 @Data
 public class CategoryUpdateRequest {
@@ -14,5 +16,7 @@ public class CategoryUpdateRequest {
     private Long parentId;
     private String name;
     private Integer sort;
+    @Min(value = 0, message = "状态只能为 0 或 1")
+    @Max(value = 1, message = "状态只能为 0 或 1")
     private Integer status;
 }

@@ -5,17 +5,17 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * <p> @description SKU 实体：规格、价格、库存。
+ * <p> @description SKU 实体：规格、单价值对象、库存值对象与启停状态。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class Sku extends BaseEntity {
     private Long productId;
     private String spec;
-    private Long price;
-    private Integer stock;
+    private Price price;
+    private Stock stock;
     private Integer status;
 }

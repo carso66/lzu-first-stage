@@ -3,7 +3,6 @@ package com.xingyun.training.product.application.facade.domain;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.model.product.Product;
-import com.xingyun.training.product.domain.model.product.Sku;
 
 /**
  * <p> @description 商品领域门面：只操作 Product 聚合（含 SKU）。
@@ -27,9 +26,6 @@ public interface ProductDomainFacade {
 
     /** 更新商品上下架状态。 */
     void updateStatus(Long id, ProductStatus status);
-
-    /** 按 id 查询单个 SKU，缺失抛 SKU_NOT_FOUND。 */
-    Sku getSku(Long skuId);
 
     /** 条件更新扣减库存；SKU 不存在抛 4201，库存不足抛 4202。 */
     boolean deductStock(Long skuId, int quantity);

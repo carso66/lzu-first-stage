@@ -1,5 +1,6 @@
 package com.xingyun.training.product.client.request;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -9,10 +10,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <p> @description 请求参数。
+ * <p> @description 发布商品请求参数。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
 @Data
 public class ProductCreateRequest {
@@ -22,5 +23,5 @@ public class ProductCreateRequest {
     private Long categoryId;
     private Map<String, String> attributes;
     @NotEmpty(message = "至少一个 SKU")
-    private List<SkuRequest> skus;
+    private List<@NotNull(message = "SKU 不能为空") @Valid SkuRequest> skus;
 }

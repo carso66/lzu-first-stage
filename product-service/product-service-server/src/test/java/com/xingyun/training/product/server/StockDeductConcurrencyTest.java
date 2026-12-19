@@ -2,10 +2,13 @@ package com.xingyun.training.product.server;
 
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.StockDeductRequest;
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.repository.SkuRepository;
+import com.xingyun.training.product.infrastructure.db.entity.ProductPO;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
+import com.xingyun.training.product.infrastructure.db.mapper.ProductMapper;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,13 +40,22 @@ class StockDeductConcurrencyTest {
     private SkuMapper skuMapper;
 
     @Autowired
+    private ProductMapper productMapper;
+
+    @Autowired
     private SkuRepository skuRepository;
 
     @Test
     void tenThreadsDeductingOneStockOnlyOneSucceeds() throws Exception {
-        // Arrange: 预置 stock = 1 的 SKU
+        // Arrange: 预置 ON 状态商品及 stock = 1 的启用 SKU
+        ProductPO product = new ProductPO();
+        product.setName("并发测试商品");
+        product.setCategoryId(1L);
+        product.setStatus(ProductStatus.ON.name());
+        productMapper.insert(product);
+
         SkuPO sku = new SkuPO();
-        sku.setProductId(1L);
+        sku.setProductId(product.getId());
         sku.setSpec("并发测试规格");
         sku.setPrice(9900L);
         sku.setStock(1);
@@ -66,7 +78,7 @@ class StockDeductConcurrencyTest {
                     productFacade.deductStock(skuId, request);
                     success.incrementAndGet();
                 } catch (BizException e) {
-                    if (e.getCode() == ErrorCode.STOCK_NOT_ENOUGH.getCode()) {
+                    if (e.getCode() == ProductServiceErrorCode.STOCK_NOT_ENOUGH.getCode()) {
                         rejected.incrementAndGet();
                     }
                 } catch (Exception ignored) {
@@ -86,6 +98,6 @@ class StockDeductConcurrencyTest {
         // Assert: 恰好 1 成功、9 拒绝，库内库存精确为 0
         assertEquals(1, success.get());
         assertEquals(9, rejected.get());
-        assertEquals(0, skuRepository.findById(skuId).orElseThrow().getStock());
+        assertEquals(0, skuRepository.findById(skuId).orElseThrow().getStock().getQuantity());
     }
 }

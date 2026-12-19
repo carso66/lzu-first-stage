@@ -1,13 +1,13 @@
 package com.xingyun.training.product.application.facade.domain.impl;
 
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.common.domain.constants.CategoryConstants;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.domain.model.category.Category;
 import com.xingyun.training.product.domain.repository.CategoryRepository;
 import com.xingyun.training.product.domain.service.CategoryDomainService;
-import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
@@ -39,30 +39,40 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
         Category parent = (parentId == null || parentId == 0L) ? null : getById(parentId);
         Category category = CategoryDomainService.create(name, parent, sort);
         if (categoryRepository.existsSiblingName(category.getParentId(), category.getName(), null)) {
-            throw new BizException(ErrorCode.CATEGORY_NAME_EXISTS);
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NAME_EXISTS);
         }
         return categoryRepository.save(category);
     }
 
-    /** 局部更新类目，支持改父级并重算层级、防成环。 */
+    /** 局部更新类目，支持改父级并重算层级、防成环，仅写变化字段。 */
     @Override
     public Category update(Long id, Long parentId, String name, Integer sort, CommonStatus status) {
         Category existing = getById(id);
-        Long newParentId = parentId != null ? parentId : existing.getParentId();
-        boolean parentChanged = !Objects.equals(newParentId, existing.getParentId());
-        int newLevel = existing.getLevel() == null ? CategoryConstants.ROOT_LEVEL : existing.getLevel();
+        Long oldParentId = existing.getParentId();
+        String oldName = existing.getName();
+        Integer oldSort = existing.getSort();
+        CommonStatus oldStatus = existing.getStatus();
+        Integer oldLevel = existing.getLevel() == null ? CategoryConstants.ROOT_LEVEL : existing.getLevel();
+
+        Long newParentId = parentId != null ? parentId : oldParentId;
+        boolean parentChanged = !Objects.equals(newParentId, oldParentId);
+        int newLevel = oldLevel;
 
         if (parentChanged) {
             if (newParentId == null || newParentId == 0L) {
                 newLevel = CategoryConstants.ROOT_LEVEL;
                 existing.setParentId(CategoryConstants.ROOT_PARENT_ID);
             } else {
-                Category parent = getById(newParentId);
-                if (parent.getStatus() != CommonStatus.ENABLED) {
-                    throw new BizException(ErrorCode.PARAM_ERROR, "父类目已禁用");
-                }
-                Map<Long, Category> categoriesById = categoryRepository.findAll().stream()
+                List<Category> all = categoryRepository.findAll();
+                Map<Long, Category> categoriesById = all.stream()
                         .collect(Collectors.toMap(Category::getId, Function.identity(), (a, b) -> a));
+                Category parent = categoriesById.get(newParentId);
+                if (parent == null) {
+                    throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
+                }
+                if (parent.getStatus() != CommonStatus.ENABLED) {
+                    throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+                }
                 CategoryDomainService.assertNoCycle(id, newParentId, categoriesById);
                 newLevel = parent.getLevel() + 1;
                 existing.setParentId(newParentId);
@@ -70,20 +80,41 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
         }
 
         CategoryDomainService.updateBasicInfo(existing, name, sort, status);
+        if (status == CommonStatus.DISABLED && oldStatus != CommonStatus.DISABLED
+                && categoryRepository.existsByParentId(id)) {
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
 
         if (categoryRepository.existsSiblingName(existing.getParentId(), existing.getName(), id)) {
-            throw new BizException(ErrorCode.CATEGORY_NAME_EXISTS);
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NAME_EXISTS);
+        }
+
+        Set<String> changedFields = new HashSet<>();
+        if (!Objects.equals(oldName, existing.getName())) {
+            changedFields.add("name");
+        }
+        if (!Objects.equals(oldSort, existing.getSort())) {
+            changedFields.add("sort");
+        }
+        if (oldStatus != existing.getStatus()) {
+            changedFields.add("status");
+        }
+        if (parentChanged) {
+            changedFields.add("parentId");
+            existing.setLevel(newLevel);
+            if (!Objects.equals(oldLevel, newLevel)) {
+                changedFields.add("level");
+            }
+        }
+        if (!changedFields.isEmpty()) {
+            categoryRepository.update(existing, changedFields);
         }
 
         if (parentChanged) {
-            int delta = newLevel - (existing.getLevel() == null ? newLevel : existing.getLevel());
-            existing.setLevel(newLevel);
-            categoryRepository.update(existing);
+            int delta = newLevel - oldLevel;
             if (delta != 0) {
                 adjustDescendantLevels(id, delta);
             }
-        } else {
-            categoryRepository.update(existing);
         }
         return getById(id);
     }
@@ -92,7 +123,7 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
     @Override
     public Category getById(Long id) {
         return categoryRepository.findById(id)
-                .orElseThrow(() -> new BizException(ErrorCode.CATEGORY_NOT_FOUND));
+                .orElseThrow(() -> new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND));
     }
 
     /** 查询全部类目。 */
@@ -101,7 +132,7 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
         return categoryRepository.findAll();
     }
 
-    /** 将 id 的全部后代层级平移 delta。 */
+    /** 将 id 的全部后代层级平移 delta，仅更新 level 与 updatedAt。 */
     private void adjustDescendantLevels(Long id, int delta) {
         List<Category> all = categoryRepository.findAll();
         Map<Long, Category> byId = all.stream()
@@ -112,7 +143,7 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
             }
             if (isDescendantOf(node, id, byId) && node.getLevel() != null) {
                 node.setLevel(node.getLevel() + delta);
-                categoryRepository.update(node);
+                categoryRepository.update(node, Set.of("level"));
             }
         }
     }

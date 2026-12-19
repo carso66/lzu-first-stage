@@ -4,12 +4,13 @@ import com.xingyun.training.product.domain.model.category.Category;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * <p> @description 类目仓储接口。
  *
  * @author : 训练项目组
- * @date : 2026-11-28
+ * @date : 2026-12-16
  **/
 public interface CategoryRepository {
 
@@ -20,9 +21,12 @@ public interface CategoryRepository {
 
     Category save(Category category);
 
-    /** 全字段更新（名称、父级、层级、排序、状态）。 */
-    void update(Category category);
+    /** 仅更新 changedFields 指定的实际变化字段与 updatedAt。 */
+    void update(Category category, Set<String> changedFields);
 
     /** 同一父级下除 excludeId 外是否已存在同名类目。 */
     boolean existsSiblingName(Long parentId, String name, Long excludeId);
+
+    /** 是否存在以 parentId 为父类目的直接子类目。 */
+    boolean existsByParentId(Long parentId);
 }

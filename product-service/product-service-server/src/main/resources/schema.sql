@@ -44,12 +44,13 @@ CREATE INDEX idx_product_category_status ON product(category_id, status);
 CREATE TABLE sku (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     product_id BIGINT NOT NULL,
-    spec VARCHAR(128),
+    spec VARCHAR(128) NOT NULL,
     price BIGINT NOT NULL,
     stock INT NOT NULL,
     status TINYINT DEFAULT 1,
     created_at BIGINT,
     updated_at BIGINT,
-    version INT DEFAULT 0
+    version INT DEFAULT 0,
+    CONSTRAINT fk_sku_product FOREIGN KEY (product_id) REFERENCES product(id) ON DELETE RESTRICT
 );
 CREATE INDEX idx_sku_product ON sku(product_id);
