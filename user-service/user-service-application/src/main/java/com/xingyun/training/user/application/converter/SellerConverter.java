@@ -1,16 +1,19 @@
 package com.xingyun.training.user.application.converter;
 
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
+import com.xingyun.training.user.client.domain.response.seller.CurrentSellerResponse;
 import com.xingyun.training.user.common.domain.dto.seller.SellerDTO;
 import com.xingyun.training.user.common.util.MaskUtil;
 import com.xingyun.training.user.domain.aggregate.seller.entity.SellerInfo;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.mapstruct.AfterMapping;
+import org.mapstruct.BeanMapping;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.ReportingPolicy;
 
 /**
  * <p> @description 卖家对象转换器：Domain -> DTO/Response，手机号脱敏。
@@ -23,6 +26,12 @@ public interface SellerConverter {
 
     /** 静态转换器实例，直接通过 INSTANCE 使用，不交给 Spring 注入。 */
     SellerConverter INSTANCE = Mappers.getMapper(SellerConverter.class);
+
+    /** 仅转换可信身份字段；业务有效性必须由调用方先通过领域规则校验。 */
+    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.ERROR)
+    @Mapping(target = "accountId", source = "accountInfo.accountId")
+    @Mapping(target = "sellerId", source = "id")
+    CurrentSellerResponse toCurrentResponse(Seller seller);
 
     /** 将卖家聚合转换为对外响应对象（手机号脱敏）。 */
     @Mapping(target = "sellerId", source = "id")

@@ -8,6 +8,7 @@ import com.xingyun.training.user.client.domain.request.seller.RegisterSellerRequ
 import com.xingyun.training.user.client.domain.request.seller.UpdateSellerRequest;
 import com.xingyun.training.user.client.domain.request.account.UpdateStatusRequest;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
+import com.xingyun.training.user.client.domain.response.seller.CurrentSellerResponse;
 import com.xingyun.training.user.common.domain.response.ApiResponse;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -26,6 +27,13 @@ import org.springframework.web.bind.annotation.RequestParam;
  **/
 @FeignClient(name = "user-service", contextId = "sellerFacade")
 public interface SellerFacade {
+
+    /**
+     * 查询当前有效卖家，无账号/卖家编号入参；身份由已验证的登录上下文确定。
+     * 调用方须透传原 Bearer Token，HTTP 服务端入口及鉴权接线在后续小块完成。
+     */
+    @GetMapping(UserApiConstants.SELLER_CURRENT)
+    ApiResponse<CurrentSellerResponse> current();
 
     /** 注册。 */
     @PostMapping(UserApiConstants.SELLER_REGISTER)

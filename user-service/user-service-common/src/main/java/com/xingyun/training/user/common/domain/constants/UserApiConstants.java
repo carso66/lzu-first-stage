@@ -80,6 +80,8 @@ public final class UserApiConstants {
     public static final String SELLER_PAGE = SELLER_BASE + "/page";
     /** 卖家状态 */
     public static final String SELLER_STATUS = SELLER_BASE + "/{sellerId}/status";
+    /** 当前有效卖家身份；仅声明契约，HTTP 入口须另行接入内部路径鉴权。 */
+    public static final String SELLER_CURRENT = "/internal/sellers/current";
 
     private UserApiConstants() {
     }
