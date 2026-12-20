@@ -2,6 +2,9 @@ server:
   port: 8082
 
 spring:
+  jackson:
+    deserialization:
+      accept-float-as-int: false
   application:
     name: product-service
   datasource:
