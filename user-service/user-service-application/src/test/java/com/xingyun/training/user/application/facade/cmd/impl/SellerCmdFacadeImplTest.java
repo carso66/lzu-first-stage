@@ -1,6 +1,7 @@
 package com.xingyun.training.user.application.facade.cmd.impl;
 
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.seller.RegisterSellerRequest;
@@ -12,7 +13,9 @@ import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -24,6 +27,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -46,6 +51,11 @@ class SellerCmdFacadeImplTest {
 
     private final SellerCmdFacadeImpl facade = new SellerCmdFacadeImpl(
             accountDomainFacade, sellerDomainFacade, passwordAbilityProvider);
+
+    @AfterEach
+    void tearDown() {
+        UserContextHolder.clear();
+    }
 
     @Test
     void shouldRegisterSeller() {
@@ -131,6 +141,7 @@ class SellerCmdFacadeImplTest {
     @Test
     void shouldUpdateProfile() {
         // Arrange
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "SELLER", "李四"));
         UpdateSellerRequest request = new UpdateSellerRequest();
         request.setName("李四（新）");
         request.setPhone("13800000022");
@@ -159,11 +170,18 @@ class SellerCmdFacadeImplTest {
         assertEquals("138****0022", response.getPhone());
         assertEquals("兰州精选旗舰店", response.getShopName());
         verify(sellerDomainFacade).update(eq(SELLER_ID), any());
-        verify(sellerDomainFacade).getById(SELLER_ID);
+        verify(sellerDomainFacade, times(2)).getById(SELLER_ID);
     }
 
     @Test
     void shouldUpdateStatus() {
+        // Arrange
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "SELLER", "李四"));
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+
         // Act
         facade.updateStatus(SELLER_ID, UserStatusEnum.ENABLED.getCode());
 
@@ -173,12 +191,88 @@ class SellerCmdFacadeImplTest {
 
     @Test
     void shouldThrowInvalidStatusWhenStatusUnknown() {
+        // Arrange
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "SELLER", "李四"));
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+
         // Act
         BizException ex = assertThrows(BizException.class, () -> facade.updateStatus(SELLER_ID, 99));
 
         // Assert
         assertEquals(UserServiceErrorCode.STATUS_INVALID.getCode(), ex.getCode());
+        verify(sellerDomainFacade).getById(SELLER_ID);
+        verify(sellerDomainFacade, never()).updateStatus(any(), any());
+    }
+
+    @Test
+    void updateShouldRejectWhenNotLoggedIn() {
+        // Arrange
+        UpdateSellerRequest request = new UpdateSellerRequest();
+        request.setName("李四");
+        UserContextHolder.clear();
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.update(SELLER_ID, request));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.UNAUTHORIZED.getCode(), ex.getCode());
         verifyNoInteractions(sellerDomainFacade);
+    }
+
+    @Test
+    void updateShouldRejectWhenOperatingOthersSeller() {
+        // Arrange
+        UserContextHolder.set(new UserContext(99L, 99L, "SELLER", "他人"));
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+        UpdateSellerRequest request = new UpdateSellerRequest();
+        request.setName("李四");
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.update(SELLER_ID, request));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verify(sellerDomainFacade).getById(SELLER_ID);
+        verify(sellerDomainFacade, never()).update(any(), any());
+    }
+
+    @Test
+    void updateStatusShouldRejectWhenNotLoggedIn() {
+        // Arrange
+        UserContextHolder.clear();
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> facade.updateStatus(SELLER_ID, UserStatusEnum.ENABLED.getCode()));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.UNAUTHORIZED.getCode(), ex.getCode());
+        verifyNoInteractions(sellerDomainFacade);
+    }
+
+    @Test
+    void updateStatusShouldRejectWhenOperatingOthersSeller() {
+        // Arrange
+        UserContextHolder.set(new UserContext(99L, 99L, "SELLER", "他人"));
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> facade.updateStatus(SELLER_ID, UserStatusEnum.ENABLED.getCode()));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verify(sellerDomainFacade).getById(SELLER_ID);
+        verify(sellerDomainFacade, never()).updateStatus(any(), any());
     }
 
     private RegisterSellerRequest registerRequest() {

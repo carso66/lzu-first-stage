@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -116,7 +117,7 @@ class BuyerCmdFacadeImplTest {
         assertEquals("138****0011", response.getPhone());
         assertEquals(CooperationStatusEnum.TERMINATED.getCode(), response.getCooperationStatus());
         verify(buyerDomainFacade).update(eq(1L), any());
-        verify(buyerDomainFacade).getById(1L);
+        verify(buyerDomainFacade, times(2)).getById(1L);
     }
 
     @Test

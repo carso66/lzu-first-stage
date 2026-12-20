@@ -3,6 +3,7 @@ package com.xingyun.training.user.application.facade.cmd.impl;
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.client.domain.request.account.CreateAccountRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
 import com.xingyun.training.user.client.domain.response.account.LoginResponse;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
@@ -116,5 +117,45 @@ class AccountCmdFacadeImplTest {
         assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
         verify(accountDomainFacade).getByAccount("nobody");
         verifyNoInteractions(passwordAbility, tokenAbility);
+    }
+
+    @Test
+    void createShouldThrowAccountExistsWhenAccountAlreadyTaken() {
+        // Arrange: setup + mock
+        when(accountDomainFacade.getByAccount("ops01")).thenReturn(new Account());
+
+        // Act: run
+        BizException ex = assertThrows(BizException.class, () -> facade.create(createRequest()));
+
+        // Assert: verify（结果断言 + 交互验证）
+        assertEquals(UserServiceErrorCode.ACCOUNT_EXISTS.getCode(), ex.getCode());
+        verify(accountDomainFacade).getByAccount("ops01");
+        verifyNoInteractions(passwordAbilityProvider);
+    }
+
+    @Test
+    void createShouldThrowPhoneExistsWhenPhoneAlreadyTaken() {
+        // Arrange: setup + mock
+        when(accountDomainFacade.getByAccount("ops01")).thenReturn(null);
+        when(accountDomainFacade.getByPhone("13800000009")).thenReturn(new Account());
+
+        // Act: run
+        BizException ex = assertThrows(BizException.class, () -> facade.create(createRequest()));
+
+        // Assert: verify（结果断言 + 交互验证）
+        assertEquals(UserServiceErrorCode.PHONE_EXISTS.getCode(), ex.getCode());
+        verify(accountDomainFacade).getByAccount("ops01");
+        verify(accountDomainFacade).getByPhone("13800000009");
+        verifyNoInteractions(passwordAbilityProvider);
+    }
+
+    private CreateAccountRequest createRequest() {
+        CreateAccountRequest request = new CreateAccountRequest();
+        request.setAccount("ops01");
+        request.setPassword("123456");
+        request.setName("王五");
+        request.setPhone("13800000009");
+        request.setRole("BUYER");
+        return request;
     }
 }
