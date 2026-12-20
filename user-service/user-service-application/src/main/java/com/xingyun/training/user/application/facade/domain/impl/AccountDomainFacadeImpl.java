@@ -7,6 +7,7 @@ import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.repository.AccountRepository;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.service.AccountDomainService;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 import org.springframework.stereotype.Service;
@@ -56,6 +57,12 @@ public class AccountDomainFacadeImpl implements AccountDomainFacade {
     public void updateStatus(Long id, UserStatusEnum status) {
         getById(id);
         accountRepository.updateStatus(id, status);
+    }
+
+    /** 只更新账号手机号。 */
+    @Override
+    public void updatePhone(Long accountId, Phone phone) {
+        accountRepository.update(accountId, account -> account.getAccountInfo().setPhone(phone));
     }
 
     /** 修改密码。 */

@@ -73,8 +73,9 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
         return BuyerConverter.INSTANCE.toResponse(savedBuyer);
     }
 
-    /** 修改资料：仅本人可修改。 */
+    /** 修改资料：仅本人可修改；手机号全局唯一校验，并与关联账号同步。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BuyerResponse update(Long buyerId, UpdateBuyerRequest request) {
         UserContext current = UserContextHolder.get();
         if (current == null) {
@@ -84,8 +85,19 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
         if (!Objects.equals(current.getAccountId(), buyer.getAccountInfo().getAccountId())) {
             throw new BizException(UserServiceErrorCode.FORBIDDEN);
         }
+        String phone = request.getPhone();
+        if (phone != null && !phone.isBlank()) {
+            Account existing = accountDomainFacade.getByPhone(phone);
+            if (existing != null && !Objects.equals(existing.getAccountInfo().getAccountId(),
+                    buyer.getAccountInfo().getAccountId())) {
+                throw new BizException(UserServiceErrorCode.PHONE_EXISTS);
+            }
+        }
         buyerDomainFacade.update(buyerId, b -> BuyerDomainService.updateProfile(
                 b, request.getName(), request.getPhone(), request.getCooperationStatus()));
+        if (phone != null && !phone.isBlank()) {
+            accountDomainFacade.updatePhone(buyer.getAccountInfo().getAccountId(), Phone.of(phone));
+        }
         return BuyerConverter.INSTANCE.toResponse(buyerDomainFacade.getById(buyerId));
     }
 

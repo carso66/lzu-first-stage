@@ -12,6 +12,7 @@ import com.xingyun.training.user.common.enums.buyer.CooperationStatusEnum;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import org.junit.jupiter.api.AfterEach;
@@ -97,6 +98,7 @@ class BuyerCmdFacadeImplTest {
         // Arrange
         UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "张三"));
         Buyer buyer = buyer();
+        when(accountDomainFacade.getByPhone("13800000011")).thenReturn(null);
         doAnswer(invocation -> {
             Consumer<Buyer> consumer = invocation.getArgument(1);
             consumer.accept(buyer);
@@ -116,8 +118,60 @@ class BuyerCmdFacadeImplTest {
         assertEquals("张三（新）", response.getName());
         assertEquals("138****0011", response.getPhone());
         assertEquals(CooperationStatusEnum.TERMINATED.getCode(), response.getCooperationStatus());
+        verify(accountDomainFacade).getByPhone("13800000011");
+        verify(accountDomainFacade).updatePhone(2L, Phone.of("13800000011"));
         verify(buyerDomainFacade).update(eq(1L), any());
         verify(buyerDomainFacade, times(2)).getById(1L);
+    }
+
+    @Test
+    void updateShouldThrowPhoneExistsWhenPhoneAlreadyTaken() {
+        // Arrange
+        UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "张三"));
+        when(buyerDomainFacade.getById(1L)).thenReturn(buyer());
+
+        Account other = new Account();
+        other.getAccountInfo().setAccountId(999L);
+        when(accountDomainFacade.getByPhone("13800000099")).thenReturn(other);
+
+        UpdateBuyerRequest request = new UpdateBuyerRequest();
+        request.setName("张三");
+        request.setPhone("13800000099");
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.update(1L, request));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.PHONE_EXISTS.getCode(), ex.getCode());
+        verify(accountDomainFacade).getByPhone("13800000099");
+        verify(buyerDomainFacade, never()).update(any(), any());
+        verify(accountDomainFacade, never()).updatePhone(any(), any());
+    }
+
+    @Test
+    void updateShouldNotSyncAccountWhenPhoneAbsent() {
+        // Arrange
+        UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "张三"));
+        Buyer buyer = buyer();
+        doAnswer(invocation -> {
+            Consumer<Buyer> consumer = invocation.getArgument(1);
+            consumer.accept(buyer);
+            return null;
+        }).when(buyerDomainFacade).update(eq(1L), any());
+        when(buyerDomainFacade.getById(1L)).thenReturn(buyer);
+
+        UpdateBuyerRequest request = new UpdateBuyerRequest();
+        request.setName("张三（新）");
+        request.setCooperationStatus(CooperationStatusEnum.TERMINATED.getCode());
+
+        // Act
+        BuyerResponse response = facade.update(1L, request);
+
+        // Assert
+        assertEquals("张三（新）", response.getName());
+        verify(accountDomainFacade, never()).getByPhone(any());
+        verify(accountDomainFacade, never()).updatePhone(any(), any());
+        verify(buyerDomainFacade).update(eq(1L), any());
     }
 
     @Test

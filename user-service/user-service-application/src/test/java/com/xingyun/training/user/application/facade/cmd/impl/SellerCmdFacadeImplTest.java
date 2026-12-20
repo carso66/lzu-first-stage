@@ -13,6 +13,7 @@ import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.junit.jupiter.api.AfterEach;
@@ -155,6 +156,7 @@ class SellerCmdFacadeImplTest {
         seller.getSellerInfo().setShopName("旧店");
         seller.getSellerInfo().setStatus(UserStatusEnum.ENABLED);
 
+        when(accountDomainFacade.getByPhone("13800000022")).thenReturn(null);
         doAnswer(invocation -> {
             Consumer<Seller> consumer = invocation.getArgument(1);
             consumer.accept(seller);
@@ -169,8 +171,70 @@ class SellerCmdFacadeImplTest {
         assertEquals("李四（新）", response.getName());
         assertEquals("138****0022", response.getPhone());
         assertEquals("兰州精选旗舰店", response.getShopName());
+        verify(accountDomainFacade).getByPhone("13800000022");
+        verify(accountDomainFacade).updatePhone(ACCOUNT_ID, Phone.of("13800000022"));
         verify(sellerDomainFacade).update(eq(SELLER_ID), any());
         verify(sellerDomainFacade, times(2)).getById(SELLER_ID);
+    }
+
+    @Test
+    void updateShouldThrowPhoneExistsWhenPhoneAlreadyTaken() {
+        // Arrange
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "SELLER", "李四"));
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+
+        Account other = new Account();
+        other.getAccountInfo().setAccountId(999L);
+        when(accountDomainFacade.getByPhone("13800000099")).thenReturn(other);
+
+        UpdateSellerRequest request = new UpdateSellerRequest();
+        request.setName("李四");
+        request.setPhone("13800000099");
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.update(SELLER_ID, request));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.PHONE_EXISTS.getCode(), ex.getCode());
+        verify(accountDomainFacade).getByPhone("13800000099");
+        verify(sellerDomainFacade, never()).update(any(), any());
+        verify(accountDomainFacade, never()).updatePhone(any(), any());
+    }
+
+    @Test
+    void updateShouldNotSyncAccountWhenPhoneAbsent() {
+        // Arrange
+        UserContextHolder.set(new UserContext(ACCOUNT_ID, ACCOUNT_ID, "SELLER", "李四"));
+        UpdateSellerRequest request = new UpdateSellerRequest();
+        request.setName("李四（新）");
+        request.setShopName("兰州精选旗舰店");
+
+        Seller seller = new Seller();
+        seller.setId(SELLER_ID);
+        seller.getAccountInfo().setAccountId(ACCOUNT_ID);
+        seller.getSellerInfo().setName("旧名");
+        seller.getSellerInfo().setPhone("13800000002");
+        seller.getSellerInfo().setShopName("旧店");
+        seller.getSellerInfo().setStatus(UserStatusEnum.ENABLED);
+
+        doAnswer(invocation -> {
+            Consumer<Seller> consumer = invocation.getArgument(1);
+            consumer.accept(seller);
+            return null;
+        }).when(sellerDomainFacade).update(eq(SELLER_ID), any());
+        when(sellerDomainFacade.getById(SELLER_ID)).thenReturn(seller);
+
+        // Act
+        SellerResponse response = facade.update(SELLER_ID, request);
+
+        // Assert
+        assertEquals("李四（新）", response.getName());
+        verify(accountDomainFacade, never()).getByPhone(any());
+        verify(accountDomainFacade, never()).updatePhone(any(), any());
+        verify(sellerDomainFacade).update(eq(SELLER_ID), any());
     }
 
     @Test
