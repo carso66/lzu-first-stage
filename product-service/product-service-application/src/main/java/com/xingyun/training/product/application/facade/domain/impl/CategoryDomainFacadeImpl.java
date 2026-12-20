@@ -7,6 +7,7 @@ import com.xingyun.training.product.domain.aggregate.category.repository.Categor
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 /**
  * 类目领域门面实现，协调仓储查询、查重与保存
  */
@@ -49,4 +50,16 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
 
         return categoryRepository.save(category);
     }
+
+    /**
+     * 查询全部类目，返回平铺列表
+     *
+     * @return 类目领域对象列表
+     */
+    @Override
+    public List<Category> findAll() {
+        // 通过仓储接口读取数据，不直接访问 Mapper
+        return categoryRepository.findAll();
+    }
+
 }

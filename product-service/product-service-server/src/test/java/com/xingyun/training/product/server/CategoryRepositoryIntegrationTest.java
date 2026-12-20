@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.util.List;
 
 /**
  * 使用真实 H2 数据库验证类目仓储。
@@ -194,7 +195,7 @@ class CategoryRepositoryIntegrationTest {
                 .orElseThrow(() -> new AssertionError("原类目不应该丢失"));
         assertEquals("服装", loaded.getName());
         assertEquals(0, loaded.getSort());
-        
+
         // Assert：数据库中同级同名记录仍然只有一条
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM category WHERE parent_id = ? AND name = ?",
@@ -203,5 +204,71 @@ class CategoryRepositoryIntegrationTest {
                 "服装"
         );
         assertEquals(1L, count);
+    }
+
+    /** 没有类目时返回空列表，而不是 null */
+    @Test
+    void findAllReturnsEmptyListWhenNoCategories() {
+        // Arrange: 明确准备空表，不依赖其他测试是否执行
+        // 注意：当前测试类已经有 @Transactional，测试结束后这些修改会回滚
+        jdbcTemplate.update("DELETE FROM category");
+
+        // Act: 通过真实仓储查询
+        List<Category> categories = categoryRepository.findAll();
+
+        // Assert: 调用方可以直接遍历空列表，不需要额外处理 null
+        assertNotNull(categories);
+        assertTrue(categories.isEmpty());
+    }
+
+    /** 读到全部结点，并正确转换字段 */
+    @Test
+    void findAllReturnsCategories() {
+
+        // Arrange: 准备独立数据，避免受到已有的记录影响
+        jdbcTemplate.update("DELETE FROM category");
+
+        // 保存顶级类目，并取得数据库生成的真实编号。
+        Category root = categoryRepository.save(
+                CategoryDomainService.create("服装", null, 3)
+        );
+
+        // 根据已经保存的父对象构造子节点，不假设父编号一定为 1
+        Category child = CategoryDomainService.create("上衣", root, 5);
+
+        // 准备禁用数据，验证 finaAll 不会擅自过滤禁用类目
+        child.setStatus(CommonStatus.DISABLED);
+        categoryRepository.save(child);
+
+        // Act: 查询全部类目
+        List<Category> categories = categoryRepository.findAll();
+
+        // Assert: 父节点和子结点都应返回
+        assertEquals(2, categories.size());
+
+        // 按照编号寻找结点，不依赖数据库默认返回顺序
+        Category loadedRoot = categories.stream()
+                .filter(category -> root.getId().equals(category.getId()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未查询到顶级类目"));
+
+        Category loadedChild = categories.stream()
+                .filter(category -> child.getId().equals(category.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ArithmeticException("未查询到子类目"));
+
+        // Assert：顶级类目的关键字段正确。
+        assertEquals("服装", loadedRoot.getName());
+        assertEquals(0L, loadedRoot.getParentId());
+        assertEquals(1, loadedRoot.getLevel());
+        assertEquals(3, loadedRoot.getSort());
+        assertEquals(CommonStatus.ENABLED, loadedRoot.getStatus());
+
+        // Assert：子节点保留正确的父编号、层级、排序和禁用状态。
+        assertEquals("上衣", loadedChild.getName());
+        assertEquals(root.getId(), loadedChild.getParentId());
+        assertEquals(2, loadedChild.getLevel());
+        assertEquals(5, loadedChild.getSort());
+        assertEquals(CommonStatus.DISABLED, loadedChild.getStatus());
     }
 }

@@ -14,4 +14,7 @@ public class ProductApiConstants {
     /** 常量类不需要创建实例 */
     private ProductApiConstants() {
     }
+
+    /** 类目树查询的相对路径，与CATEGORY_BASE 组合使用 */
+    public static final String CATEGORY_TREE_PATH = "/tree";
 }

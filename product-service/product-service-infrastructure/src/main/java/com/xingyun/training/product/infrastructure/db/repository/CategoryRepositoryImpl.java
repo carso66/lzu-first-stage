@@ -69,9 +69,23 @@ public class CategoryRepositoryImpl implements CategoryRepository {
         return category;
     }
 
+
+    /**
+     * 一次性查询全部类目，返回平铺的领域对象列表。
+     *
+     *
+     * @return 全部类目，无数据时返回空列表
+     */
     @Override
     public List<Category> findAll() {
-        throw new UnsupportedOperationException("类目全部查询尚未实现");
+
+        // 不添加筛选条件，一次性读取全部记录；此处不按照结点逐个查库
+        List<CategoryPO> records = categoryMapper.selectList(null);  // null 表示没有查询条件，不是返回空数据
+
+        // 将数据库对象转换为领域对象，不向应用层暴露 PO
+        return records.stream()
+                .map(CategoryPOConverter.INSTANCE::toDomain)
+                .toList();
     }
 
     @Override

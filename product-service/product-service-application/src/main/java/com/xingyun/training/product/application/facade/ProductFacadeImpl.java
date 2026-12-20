@@ -12,7 +12,8 @@ import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
-import com.xingyun.training.product.domain.aggregate.category.repository.CategoryRepository;
+import com.xingyun.training.product.application.facade.query.CategoryQueryFacade;
+
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,9 +38,14 @@ public class ProductFacadeImpl implements ProductFacade {
     /** 类目写操作入口，负责执行新增、修改等用例 */
     private final CategoryCmdFacade categoryCmdFacade;
 
+    /** 类目查询用例入喉 */
+    private final CategoryQueryFacade categoryQueryFacade;
+
     /** 通过构造方法注入类目写操作组件*/
-    public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade) {
+    public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade,
+                             CategoryQueryFacade categoryQueryFacade) {
         this.categoryCmdFacade = categoryCmdFacade;
+        this.categoryQueryFacade = categoryQueryFacade;
     }
 
 
@@ -64,7 +70,12 @@ public class ProductFacadeImpl implements ProductFacade {
 
     @Override
     public ApiResponse<List<CategoryResponse>> categoryTree() {
-        throw new UnsupportedOperationException(TODO + " - 类目树");
+
+        // 查询组件负责读取数据、组装树和排序，门面不负责重复实现
+        List<CategoryResponse> tree = categoryQueryFacade.tree();
+
+        // 即使没有数据，也返回成功响应，其中 data 为空列表
+        return ApiResponse.success(tree);
     }
 
     @Override
