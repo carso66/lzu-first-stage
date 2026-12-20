@@ -7,9 +7,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
  * <p> @description Web/异常配置。
@@ -38,6 +40,14 @@ public class GlobalExceptionHandler {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .findFirst().map(err -> err.getField() + " " + err.getDefaultMessage()).orElse("参数错误");
         return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.PARAM_ERROR.getCode(), message));
+    }
+
+    /** 错误 JSON、缺失请求体和路径参数类型错误属于 400，不应落入系统异常。 */
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiResponse<Void>> handleMalformedRequest() {
+        // 不将 Jackson 错误、底层类名或堆栈内容返回给调用方。
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                ErrorCode.PARAM_ERROR.getCode(), ErrorCode.PARAM_ERROR.getMessage()));
     }
 
     @ExceptionHandler(Exception.class)

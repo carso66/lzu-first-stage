@@ -62,10 +62,10 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(response);
     }
 
+    /** 转交已经实现的修改用例，不在对外门面重复业务规则或另开事务。 */
     @Override
-    public ApiResponse<CategoryResponse> updateCategory(@PathVariable("id") Long id,
-                                                        @RequestBody CategoryUpdateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 修改类目");
+    public ApiResponse<CategoryResponse> updateCategory(Long id, CategoryUpdateRequest request) {
+        return ApiResponse.success(categoryCmdFacade.update(id, request));
     }
 
     @Override

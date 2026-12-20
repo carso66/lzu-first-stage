@@ -3,15 +3,19 @@ package com.xingyun.training.product.application.controller;
 import com.xingyun.training.product.application.converter.CategoryRequestConverter;
 import com.xingyun.training.product.application.converter.CategoryVOConverter;
 import com.xingyun.training.product.application.domain.request.category.CategoryCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryUpdateRequestVO;
 import com.xingyun.training.product.application.domain.response.category.CategoryResponseVO;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
+import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.domain.constants.ProductApiConstants;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,7 +32,7 @@ import java.util.List;
  */
 @Tag(
         name = "类目接口",
-        description = "商品类目管理，当前已实现新增类目和查询类目树"
+        description = "商品类目管理：新增类目、修改类目和查询类目树"
 )
 @RestController
 @RequestMapping(ProductApiConstants.CATEGORY_BASE)
@@ -71,6 +75,25 @@ public class CategoryController {
         return new ApiResponse<>(
                 response.getCode(), response.getMessage(), data
         );
+    }
+
+    /** 修改指定类目，入口只负责参数转换与响应转换，业务规则由 Cmd 统一处理。 */
+    @Operation(
+            summary = "修改类目",
+            description = "需携带 SELLER 角色的 Bearer Token。字段省略或为null表示不修改；"
+                    + "parentId=0移到顶级，正数指定启用的父类目。移动时同步子孙层级；"
+                    + "不允许将自己或子孙作为父节点。同级名称不能重复，禁用不级联子孙。"
+    )
+    @PutMapping(ProductApiConstants.CATEGORY_ID_PATH)
+    public ApiResponse<CategoryResponseVO> update(@PathVariable("id") Long id,
+                                                 @Valid @RequestBody CategoryUpdateRequestVO vo) {
+        // HTTP VO 与内部 Request 分层隔离；不将修改请求错误地套用创建默认值。
+        CategoryUpdateRequest request = CategoryRequestConverter.INSTANCE.toRequest(vo);
+        ApiResponse<CategoryResponse> response = productFacade.updateCategory(id, request);
+
+        // 复用现有响应转换器，保留统一响应码与消息。
+        CategoryResponseVO data = CategoryVOConverter.INSTANCE.toVO(response.getData());
+        return new ApiResponse<>(response.getCode(), response.getMessage(), data);
     }
 
     /**

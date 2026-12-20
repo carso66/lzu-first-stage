@@ -1,7 +1,9 @@
 package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.application.domain.request.category.CategoryCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.category.CategoryUpdateRequestVO;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
+import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.ReportingPolicy;
@@ -25,5 +27,8 @@ public interface CategoryRequestConverter {
 
     /** 将 HTTP 创建参数转换为内部接口请求 */
     CategoryCreateRequest toRequest(CategoryCreateRequestVO vo);
+
+    /** 只复制修改字段，保留 null 与 0 的区别，不在转换时填充创建默认值。 */
+    CategoryUpdateRequest toRequest(CategoryUpdateRequestVO vo);
 }
 

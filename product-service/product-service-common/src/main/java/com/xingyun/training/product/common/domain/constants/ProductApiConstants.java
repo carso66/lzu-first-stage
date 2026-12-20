@@ -17,4 +17,7 @@ public class ProductApiConstants {
 
     /** 类目树查询的相对路径，与CATEGORY_BASE 组合使用 */
     public static final String CATEGORY_TREE_PATH = "/tree";
+
+    /** 指定类目的相对路径，与 CATEGORY_BASE 组合用于修改接口。 */
+    public static final String CATEGORY_ID_PATH = "/{id}";
 }
