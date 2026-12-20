@@ -81,4 +81,9 @@ public class ProductDomainFacadeImpl implements ProductDomainFacade {
     public void updateStatus(Long id, ProductStatus status) {
         productRepository.updateStatus(id, status);
     }
+
+    @Override
+    public boolean isOnShelfForDeduction(Long id) {
+        return productRepository.isOnShelfForDeduction(id);
+    }
 }

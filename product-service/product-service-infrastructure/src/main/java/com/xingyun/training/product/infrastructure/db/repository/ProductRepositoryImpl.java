@@ -74,6 +74,15 @@ public class ProductRepositoryImpl implements ProductRepository {
                 .map(CONVERTER::toDomain);
     }
 
+    @Override
+    public boolean isOnShelfForDeduction(Long id) {
+        // 只保护商品上下架状态。库存本身仍由 SKU 的单条条件 UPDATE 保证不超卖。
+        LambdaQueryWrapper<ProductPO> query = new LambdaQueryWrapper<>();
+        query.select(ProductPO::getStatus).eq(ProductPO::getId, id).last("FOR UPDATE");
+        ProductPO product = mapper.selectOne(query);
+        return product != null && ProductStatus.ON.name().equals(product.getStatus());
+    }
+
     /**
      * 商品分页查询，支持关键字、状态和类目筛选。
      */

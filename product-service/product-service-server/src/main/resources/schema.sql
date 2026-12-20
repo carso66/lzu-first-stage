@@ -36,6 +36,7 @@ ON attribute_template(category_id, name);
 CREATE TABLE product (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
+    seller_id BIGINT,
     category_id BIGINT NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
     attributes TEXT,

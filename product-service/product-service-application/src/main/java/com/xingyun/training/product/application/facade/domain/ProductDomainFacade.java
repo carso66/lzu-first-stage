@@ -18,4 +18,7 @@ public interface ProductDomainFacade {
 
     /** 只更新商品的上下架状态。 */
     void updateStatus(Long id, ProductStatus status);
+
+    /** 在库存扣减事务中确认商品仍处于上架状态。 */
+    boolean isOnShelfForDeduction(Long id);
 }

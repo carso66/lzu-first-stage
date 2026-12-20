@@ -90,6 +90,13 @@ public final class ProductDomainService {
         validateSkus(product.getSkus());
     }
 
+    /** 只有商品所属卖家可以上下架，缺失归属的旧数据需先核实。 */
+    public static void assertOwner(Product product, Long sellerId) {
+        if (sellerId == null || !sellerId.equals(product.getSellerId())) {
+            throw new BizException(ErrorCode.FORBIDDEN, "无权操作该商品");
+        }
+    }
+
     /** 每次扣减的数量至少为 1。 */
     public static void validateDeductQuantity(Integer quantity) {
         if (quantity == null || quantity < 1) {

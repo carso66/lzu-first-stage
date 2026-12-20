@@ -17,6 +17,8 @@ public class ProductPO {
 
     private String name;
 
+    private Long sellerId;
+
     private Long categoryId;
 
     private String status;
