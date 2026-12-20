@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -88,9 +89,69 @@ public class CategoryRepositoryImpl implements CategoryRepository {
                 .toList();
     }
 
+    /**
+     * 在独立副本上执行修改，只将发生变化的业务字段写入数据库。
+     * 多节点移动的事务由应用层 Cmd 统一管理，本方法不自行提交事务。
+     */
     @Override
     public void update(Long id, Consumer<Category> consumer) {
-        throw new UnsupportedOperationException("类目局部更新尚未实现");
+        if (id == null || id <= 0 || consumer == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+
+        Category before = findById(id)
+                .orElseThrow(() -> new BizException(ErrorCode.CATEGORY_NOT_FOUND));
+        // 当前 Category 只有值类型字段，借助真实转换器往返得到独立副本。
+        Category after = CategoryPOConverter.INSTANCE.toDomain(
+                CategoryPOConverter.INSTANCE.toPO(before));
+        consumer.accept(after);
+
+        // 不能直接把 after 转 PO 后整对象更新，否则会覆盖没有要求修改的字段。
+        CategoryPO patch = new CategoryPO();
+        patch.setId(id);
+        boolean changed = false;
+        if (!Objects.equals(before.getParentId(), after.getParentId())) {
+            patch.setParentId(requireUpdateValue(after.getParentId()));
+            changed = true;
+        }
+        if (!Objects.equals(before.getName(), after.getName())) {
+            patch.setName(requireUpdateValue(after.getName()));
+            changed = true;
+        }
+        if (!Objects.equals(before.getLevel(), after.getLevel())) {
+            patch.setLevel(requireUpdateValue(after.getLevel()));
+            changed = true;
+        }
+        if (!Objects.equals(before.getSort(), after.getSort())) {
+            patch.setSort(requireUpdateValue(after.getSort()));
+            changed = true;
+        }
+        if (!Objects.equals(before.getStatus(), after.getStatus())) {
+            patch.setStatus(requireUpdateValue(after.getStatus()).getCode());
+            changed = true;
+        }
+        if (!changed) {
+            return;
+        }
+
+        // 主键、创建时间和版本不接受 Consumer 覆盖；更新时间由仓储统一维护。
+        // 本轮没有启用乐观锁，不能仅凭 version 字段宣称解决并发类目移动。
+        patch.setUpdatedAt(System.currentTimeMillis());
+        if (categoryMapper.updateById(patch) == 0) {
+            // 覆盖“查询成功后记录被删除”的窗口，不把未落库的更新报告为成功。
+            throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);
+        }
+    }
+
+    /**
+     * 当前更新不支持清空字段；请求 null 的“不修改”由应用层处理。
+     * 防止内部 Consumer 误设 null 后，被 MyBatis 默认策略静默忽略。
+     */
+    private static <T> T requireUpdateValue(T value) {
+        if (value == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        return value;
     }
 
 

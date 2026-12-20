@@ -1,5 +1,7 @@
 package com.xingyun.training.product.server;
 
+import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.domain.aggregate.category.repository.CategoryRepository;
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
@@ -15,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 使用真实 H2 数据库验证类目仓储。
@@ -204,6 +207,159 @@ class CategoryRepositoryIntegrationTest {
                 "服装"
         );
         assertEquals(1L, count);
+    }
+
+    /** 只更新名称时，真实数据库中的其他业务字段和受保护元数据保持不变。 */
+    @Test
+    void updateNamePreservesOtherFieldsAndManagedMetadata() {
+        // Arrange：使用固定旧时间和非零版本，避免测试因两次操作在同一毫秒而误通过。
+        Category saved = categoryRepository.save(CategoryDomainService.create("服装", null, 5));
+        jdbcTemplate.update("UPDATE category SET created_at = ?, updated_at = ?, version = ? WHERE id = ?",
+                1000L, 2000L, 7, saved.getId());
+        Category before = loadedCategory(saved.getId());
+        long beforeUpdate = System.currentTimeMillis();
+
+        // Act：领域服务处理名称去空格；仓储只处理差异和持久化。
+        categoryRepository.update(saved.getId(), category -> {
+            CategoryDomainService.updateBasicInfo(category, " 新服装 ", null, null);
+            category.setId(999999L);
+            category.setCreatedAt(999L);
+            category.setUpdatedAt(999L);
+            category.setVersion(999);
+        });
+        long afterUpdate = System.currentTimeMillis();
+
+        // Assert：重新查库，确认名称与仓储生成的更新时间发生变化，其他字段完全保留。
+        Category loaded = loadedCategory(saved.getId());
+        assertTrue(loaded.getUpdatedAt() >= beforeUpdate && loaded.getUpdatedAt() <= afterUpdate);
+        before.setName("新服装");
+        before.setUpdatedAt(loaded.getUpdatedAt());
+        assertEquals(before, loaded);
+        assertTrue(categoryRepository.findById(999999L).isEmpty());
+    }
+
+    /** 一次修改所有业务字段，并验证 parentId=0、sort=0、status=0 都真正落库。 */
+    @Test
+    void updatePersistsAllBusinessFieldsIncludingZeroValues() {
+        // Arrange：先保存根节点和二级类目，真实读取到的旧值均不是目标值。
+        Category root = categoryRepository.save(CategoryDomainService.create("服装", null, 0));
+        Category child = categoryRepository.save(CategoryDomainService.create("上衣", root, 5));
+
+        // Act：本测试只验证持久化能力；完整移动规则及子孙编排在其他层测试。
+        categoryRepository.update(child.getId(), category -> {
+            category.setParentId(0L);
+            category.setLevel(1);
+            CategoryDomainService.updateBasicInfo(category, " 新上衣 ", 0, CommonStatus.DISABLED);
+        });
+
+        // Assert：既检查领域转换结果，也直接检查数据库中的禁用整数值。
+        Category loaded = loadedCategory(child.getId());
+        assertEquals(0L, loaded.getParentId());
+        assertEquals(1, loaded.getLevel());
+        assertEquals("新上衣", loaded.getName());
+        assertEquals(0, loaded.getSort());
+        assertEquals(CommonStatus.DISABLED, loaded.getStatus());
+        assertEquals(child.getCreatedAt(), loaded.getCreatedAt());
+        assertEquals(child.getVersion(), loaded.getVersion());
+        assertEquals(0, jdbcTemplate.queryForObject("SELECT status FROM category WHERE id = ?",
+                Integer.class, child.getId()));
+        assertEquals(root, loadedCategory(root.getId()));
+    }
+
+    /** 无实际变化时，连 updated_at 也不应刷新。 */
+    @Test
+    void updateWithSameValuesPreservesStoredTimestamp() {
+        // Arrange：固定旧时间，不依赖 sleep 等待时钟变化。
+        Category saved = categoryRepository.save(CategoryDomainService.create("服装", null, 5));
+        jdbcTemplate.update("UPDATE category SET updated_at = ? WHERE id = ?", 2000L, saved.getId());
+        Category before = loadedCategory(saved.getId());
+
+        // Act：Consumer 执行了，但最终业务值与原记录相同。
+        categoryRepository.update(saved.getId(), category ->
+                CategoryDomainService.updateBasicInfo(category, " 服装 ", 5, CommonStatus.ENABLED));
+
+        // Assert：真实数据完整保持原状；是否未调用 Mapper 另由 Mockito 测试验证。
+        assertEquals(before, loadedCategory(saved.getId()));
+    }
+
+    /** 目标不存在时，不执行 Consumer，也不新建记录冒充更新成功。 */
+    @Test
+    void updateRejectsMissingCategory() {
+        // Arrange：使用确定未保存的正整数编号，不依赖自增序列是否从 1 开始。
+        long missingId = Long.MAX_VALUE;
+        AtomicBoolean called = new AtomicBoolean();
+
+        // Act：真实查询返回空结果。
+        BizException exception = assertThrows(BizException.class,
+                () -> categoryRepository.update(missingId, category -> called.set(true)));
+
+        // Assert：业务码精确、Consumer 未执行、数据库也没有新增该编号。
+        assertEquals(ErrorCode.CATEGORY_NOT_FOUND.getCode(), exception.getCode());
+        assertFalse(called.get());
+        assertTrue(categoryRepository.findById(missingId).isEmpty());
+    }
+
+    /** Consumer 在内存修改中途失败时，不向数据库写入任何部分结果。 */
+    @Test
+    void updateDoesNotPersistPartialChangesWhenConsumerThrows() {
+        // Arrange：保留原记录的所有字段。
+        Category saved = categoryRepository.save(CategoryDomainService.create("服装", null, 5));
+        Category before = loadedCategory(saved.getId());
+        BizException failure = new BizException(ErrorCode.PARAM_ERROR);
+
+        // Act：在独立副本改过两个字段后主动失败。
+        BizException actual = assertThrows(BizException.class,
+                () -> categoryRepository.update(saved.getId(), category -> {
+                    category.setName("不应写入");
+                    category.setSort(99);
+                    throw failure;
+                }));
+
+        // Assert：这证明写前拦截有效，不把测试类 @Transactional 的回滚当成业务事务证据。
+        assertSame(failure, actual);
+        assertEquals(before, loadedCategory(saved.getId()));
+    }
+
+    /** 更新也必须受数据库同级名称唯一索引约束，不能因跳过业务查重而写入重复值。 */
+    @Test
+    void databaseRejectsDuplicateSiblingNameOnUpdate() {
+        // Arrange：同级的两条记录原本名称不同。
+        Category clothing = categoryRepository.save(CategoryDomainService.create("服装", null, 0));
+        Category digital = categoryRepository.save(CategoryDomainService.create("数码", null, 5));
+        Category before = loadedCategory(digital.getId());
+
+        // Act：直接调用仓储，验证数据库兜底；对 HTTP 409 的翻译留给应用层验收。
+        assertThrows(DuplicateKeyException.class, () ->
+                categoryRepository.update(digital.getId(), category -> category.setName("服装")));
+
+        // Assert：失败的 SQL 没有改变记录；这是 H2 中的实际结果，不外推其他数据库行为。
+        assertEquals(before, loadedCategory(digital.getId()));
+        assertEquals("服装", loadedCategory(clothing.getId()).getName());
+    }
+
+    /** 内部 Consumer 误清空字段时，明确失败，不能出现其他字段已写而空值被静默忽略。 */
+    @Test
+    void updateRejectsClearingFieldWithoutPersistingOtherChanges() {
+        // Arrange：真实记录的排序原本为 5。
+        Category saved = categoryRepository.save(CategoryDomainService.create("服装", null, 5));
+        Category before = loadedCategory(saved.getId());
+
+        // Act：名称有变化，但同一次 Consumer 错误地清空了 sort。
+        BizException exception = assertThrows(BizException.class,
+                () -> categoryRepository.update(saved.getId(), category -> {
+                    category.setName("不应写入");
+                    category.setSort(null);
+                }));
+
+        // Assert：全部 diff 校验后才写库，数据库没有留下名称等部分变化。
+        assertEquals(ErrorCode.PARAM_ERROR.getCode(), exception.getCode());
+        assertEquals(before, loadedCategory(saved.getId()));
+    }
+
+    /** 从真实数据库加载，目标意外缺失时给出清晰的测试失败原因。 */
+    private Category loadedCategory(Long id) {
+        return categoryRepository.findById(id)
+                .orElseThrow(() -> new AssertionError("未查询到预期类目：" + id));
     }
 
     /** 没有类目时返回空列表，而不是 null */
