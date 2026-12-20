@@ -14,6 +14,12 @@ public class ProductApiConstants {
     /** 属性模板新增和列表共用的基础路径，通过 HTTP 方法区分读写。 */
     public static final String ATTRIBUTE_TEMPLATE_BASE = "/api/attribute-templates";
 
+    /** 商品发布和详情入口的基础路径。 */
+    public static final String PRODUCT_BASE = "/api/products";
+
+    /** 指定商品的相对路径，不复用其他聚合的路径常量。 */
+    public static final String PRODUCT_ID_PATH = "/{id}";
+
     /** 常量类不需要创建实例 */
     private ProductApiConstants() {
     }

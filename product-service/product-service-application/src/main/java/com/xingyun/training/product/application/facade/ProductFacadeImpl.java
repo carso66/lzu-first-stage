@@ -15,6 +15,8 @@ import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.application.facade.query.CategoryQueryFacade;
 import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
 import com.xingyun.training.product.application.facade.query.AttributeTemplateQueryFacade;
+import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
+import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,15 +51,25 @@ public class ProductFacadeImpl implements ProductFacade {
     /** 属性模板只读用例，不在对外门面重新访问仓储。 */
     private final AttributeTemplateQueryFacade attributeTemplateQueryFacade;
 
+    /** 商品写用例统一承担权限、真实卖家校验和聚合事务。 */
+    private final ProductCmdFacade productCmdFacade;
+
+    /** 商品只读用例返回包含全部规格的完整详情。 */
+    private final ProductQueryFacade productQueryFacade;
+
     /** 通过构造方法注入各聚合的读写用例，门面只负责薄转发。 */
     public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade,
                              CategoryQueryFacade categoryQueryFacade,
                              AttributeTemplateCmdFacade attributeTemplateCmdFacade,
-                             AttributeTemplateQueryFacade attributeTemplateQueryFacade) {
+                             AttributeTemplateQueryFacade attributeTemplateQueryFacade,
+                             ProductCmdFacade productCmdFacade,
+                             ProductQueryFacade productQueryFacade) {
         this.categoryCmdFacade = categoryCmdFacade;
         this.categoryQueryFacade = categoryQueryFacade;
         this.attributeTemplateCmdFacade = attributeTemplateCmdFacade;
         this.attributeTemplateQueryFacade = attributeTemplateQueryFacade;
+        this.productCmdFacade = productCmdFacade;
+        this.productQueryFacade = productQueryFacade;
     }
 
 
@@ -103,14 +115,16 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(attributeTemplateQueryFacade.list(categoryId));
     }
 
+    /** 只转交发布用例并包装响应，不在门面重复事务或业务规则。 */
     @Override
-    public ApiResponse<ProductResponse> createProduct(@Valid @RequestBody ProductCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 发布商品");
+    public ApiResponse<ProductResponse> createProduct(ProductCreateRequest request) {
+        return ApiResponse.success(productCmdFacade.create(request));
     }
 
+    /** 详情复用既有 Query，不重新检查卖家发布资格。 */
     @Override
-    public ApiResponse<ProductResponse> detail(@PathVariable("id") Long id) {
-        throw new UnsupportedOperationException(TODO + " - 商品详情");
+    public ApiResponse<ProductResponse> detail(Long id) {
+        return ApiResponse.success(productQueryFacade.detail(id));
     }
 
     @Override
