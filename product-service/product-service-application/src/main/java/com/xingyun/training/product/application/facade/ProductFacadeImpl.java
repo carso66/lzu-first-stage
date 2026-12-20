@@ -13,6 +13,8 @@ import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.application.facade.query.CategoryQueryFacade;
+import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
+import com.xingyun.training.product.application.facade.query.AttributeTemplateQueryFacade;
 
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,11 +43,21 @@ public class ProductFacadeImpl implements ProductFacade {
     /** 类目查询用例入喉 */
     private final CategoryQueryFacade categoryQueryFacade;
 
-    /** 通过构造方法注入类目写操作组件*/
+    /** 属性模板写用例，权限与事务仍由 Cmd 统一处理。 */
+    private final AttributeTemplateCmdFacade attributeTemplateCmdFacade;
+
+    /** 属性模板只读用例，不在对外门面重新访问仓储。 */
+    private final AttributeTemplateQueryFacade attributeTemplateQueryFacade;
+
+    /** 通过构造方法注入各聚合的读写用例，门面只负责薄转发。 */
     public ProductFacadeImpl(CategoryCmdFacade categoryCmdFacade,
-                             CategoryQueryFacade categoryQueryFacade) {
+                             CategoryQueryFacade categoryQueryFacade,
+                             AttributeTemplateCmdFacade attributeTemplateCmdFacade,
+                             AttributeTemplateQueryFacade attributeTemplateQueryFacade) {
         this.categoryCmdFacade = categoryCmdFacade;
         this.categoryQueryFacade = categoryQueryFacade;
+        this.attributeTemplateCmdFacade = attributeTemplateCmdFacade;
+        this.attributeTemplateQueryFacade = attributeTemplateQueryFacade;
     }
 
 
@@ -78,16 +90,17 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(tree);
     }
 
+    /** 转交模板创建用例并包装响应，不把本实现注册成 HTTP Controller。 */
     @Override
     public ApiResponse<AttributeTemplateResponse> createAttributeTemplate(
-            @Valid @RequestBody AttributeTemplateCreateRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 新增属性模板");
+            AttributeTemplateCreateRequest request) {
+        return ApiResponse.success(attributeTemplateCmdFacade.create(request));
     }
 
+    /** 转交模板列表查询；无数据仍成功返回空列表。 */
     @Override
-    public ApiResponse<List<AttributeTemplateResponse>> listAttributeTemplates(
-            @RequestParam(name = "categoryId", required = false) Long categoryId) {
-        throw new UnsupportedOperationException(TODO + " - 属性模板列表");
+    public ApiResponse<List<AttributeTemplateResponse>> listAttributeTemplates(Long categoryId) {
+        return ApiResponse.success(attributeTemplateQueryFacade.list(categoryId));
     }
 
     @Override

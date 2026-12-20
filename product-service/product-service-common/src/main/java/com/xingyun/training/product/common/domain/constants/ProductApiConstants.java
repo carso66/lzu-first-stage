@@ -11,6 +11,9 @@ public class ProductApiConstants {
     /** 类目接口的基础路径 */
     public static final String CATEGORY_BASE = "/api/categories";
 
+    /** 属性模板新增和列表共用的基础路径，通过 HTTP 方法区分读写。 */
+    public static final String ATTRIBUTE_TEMPLATE_BASE = "/api/attribute-templates";
+
     /** 常量类不需要创建实例 */
     private ProductApiConstants() {
     }
