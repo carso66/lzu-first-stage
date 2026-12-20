@@ -1,5 +1,7 @@
 package com.xingyun.training.user.common.util;
 
+import com.xingyun.training.user.common.domain.constants.PhoneConstants;
+
 /**
  * <p> @description 脱敏工具类。
  *
@@ -8,26 +10,21 @@ package com.xingyun.training.user.common.util;
  **/
 public final class MaskUtil {
 
-    /** 手机号最小脱敏长度 */
-    private static final int MIN_PHONE_LENGTH = 7;
-    /** 保留前缀长度 */
-    private static final int PREFIX_LENGTH = 3;
-    /** 保留后缀长度 */
-    private static final int SUFFIX_LENGTH = 4;
-    /** 脱敏占位符 */
-    private static final String MASK = "****";
-
     private MaskUtil() {
     }
 
     /**
-     * 手机号脱敏：保留前 3 位和后 4 位。
+     * 手机号脱敏：合法 11 位保留前 3 位和后 4 位；非法或历史脏号统一返回占位符，杜绝明文返回。
      */
     public static String maskPhone(String phone) {
-        if (phone == null || phone.length() < MIN_PHONE_LENGTH) {
-            return phone;
+        if (phone == null) {
+            return null;
         }
-        return phone.substring(0, PREFIX_LENGTH) + MASK
-                + phone.substring(phone.length() - SUFFIX_LENGTH);
+        if (!PhoneConstants.isValid(phone)) {
+            return PhoneConstants.PHONE_PLACEHOLDER;
+        }
+        return phone.substring(0, PhoneConstants.PREFIX_LENGTH)
+                + PhoneConstants.PHONE_MASK
+                + phone.substring(phone.length() - PhoneConstants.SUFFIX_LENGTH);
     }
 }

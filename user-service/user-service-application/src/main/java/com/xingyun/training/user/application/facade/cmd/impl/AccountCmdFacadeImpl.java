@@ -85,6 +85,9 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         if (accountDomainFacade.getByAccount(request.getAccount()) != null) {
             throw new BizException(UserServiceErrorCode.ACCOUNT_EXISTS);
         }
+        if (accountDomainFacade.getByPhone(request.getPhone()) != null) {
+            throw new BizException(UserServiceErrorCode.PHONE_EXISTS);
+        }
         Account account = new Account();
         AccountInfo info = account.getAccountInfo();
         info.setAccount(request.getAccount().trim());
