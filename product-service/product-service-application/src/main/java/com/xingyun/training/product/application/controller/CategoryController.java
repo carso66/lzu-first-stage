@@ -48,7 +48,7 @@ public class CategoryController {
      */
     @Operation(
             summary = "新增类目",
-            description = "需携带 Bearer Token。parentId 不传或为0时创建顶级类目；" +
+            description = "需携带 SELLER 角色的 Bearer Token，买家无权创建。parentId 不传或为0时创建顶级类目；" +
                     "新增类目默认启用，同一父类目下名称不能重复。"
     )
     @PostMapping

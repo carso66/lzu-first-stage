@@ -4,15 +4,19 @@ import com.xingyun.training.product.application.converter.CategoryConverter;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.application.facade.domain.impl.CategoryDomainFacadeImpl;
+import com.xingyun.training.product.application.security.LoginAccessChecker;
+import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
+import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.domain.aggregate.category.repository.CategoryRepository;
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import org.bouncycastle.pqc.jcajce.provider.BIKE;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -47,7 +51,47 @@ class CategoryCreateFlowTest {
         CategoryDomainFacadeImpl domainFacade =
                 new CategoryDomainFacadeImpl(categoryRepository);
 
-        categoryCmdFacade = new CategoryCmdFacadeImpl(domainFacade);
+        categoryCmdFacade = new CategoryCmdFacadeImpl(domainFacade, new LoginAccessChecker());
+
+        // 原有业务测试显式使用卖家身份，不能靠缺失上下文默认放行。
+        UserContext.clear();
+        UserContext.set(new LoginUser(101L, 101L, "SELLER", "测试卖家"));
+    }
+
+    /** ThreadLocal 必须逐个测试清理，避免身份泄漏到其他用例。 */
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
+
+    /** 买家即使已经登录，也必须在任何仓储访问之前被拒绝。 */
+    @Test
+    void rejectsBuyerBeforeReadingOrWritingRepository() {
+        // Arrange：提供完整合法请求，避免测试被参数错误提前拦截。
+        UserContext.set(new LoginUser(202L, 202L, "BUYER", "测试买家"));
+
+        // Act：直接调用 Cmd，验证权限不只存在于 HTTP 入口。
+        BizException exception = assertThrows(BizException.class,
+                () -> categoryCmdFacade.create(request(20L, "买家不应创建的类目")));
+
+        // Assert：明确无权限，连父节点查询和查重都没有执行。
+        assertEquals(ErrorCode.FORBIDDEN.getCode(), exception.getCode());
+        verifyNoInteractions(categoryRepository);
+    }
+
+    /** 本地调用缺少登录态时明确拒绝，不能因为未经过拦截器而默认放行。 */
+    @Test
+    void rejectsMissingLoginBeforeReadingOrWritingRepository() {
+        // Arrange：模拟没有登录上下文的本地调用。
+        UserContext.clear();
+
+        // Act：未登录与已登录但无权限使用不同业务码。
+        BizException exception = assertThrows(BizException.class,
+                () -> categoryCmdFacade.create(request(0L, "未登录不应创建的类目")));
+
+        // Assert：直接 Cmd 调用同样受保护。
+        assertEquals(ErrorCode.UNAUTHORIZED.getCode(), exception.getCode());
+        verifyNoInteractions(categoryRepository);
     }
 
     /** 创建独立请求，省略排序和状态以验证默认值。 */

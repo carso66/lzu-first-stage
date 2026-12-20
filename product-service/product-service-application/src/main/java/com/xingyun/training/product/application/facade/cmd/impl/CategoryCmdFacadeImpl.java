@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 import com.xingyun.training.product.application.converter.CategoryConverter;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
+import com.xingyun.training.product.application.security.LoginAccessChecker;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
@@ -24,15 +25,23 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
     /** 通过领域门面使用类目查询和保存能力 */
     private final CategoryDomainFacade categoryDomainFacade;
 
-    /** 通过构造方法注入领域门面 */
-    public CategoryCmdFacadeImpl(CategoryDomainFacade categoryDomainFacade) {
+    /** 应用层权限检查，领域服务不读取登录上下文。 */
+    private final LoginAccessChecker loginAccessChecker;
+
+    /** 通过构造方法注入领域门面和权限检查组件 */
+    public CategoryCmdFacadeImpl(CategoryDomainFacade categoryDomainFacade,
+                                 LoginAccessChecker loginAccessChecker) {
         this.categoryDomainFacade = categoryDomainFacade;
+        this.loginAccessChecker = loginAccessChecker;
     }
 
     /** 在同一个本地事务中执行用例。 */
     @Override
     @Transactional
     public CategoryResponse create(CategoryCreateRequest request) {
+
+        // 先确认写权限，再处理请求和读取仓储；有效买家 Token 不具备写权限。
+        loginAccessChecker.requireSeller();
 
         // 拒绝空请求，避免后续读取字段时发生空指针异常
         if (request == null) {
