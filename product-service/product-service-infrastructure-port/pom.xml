@@ -10,6 +10,30 @@
     </parent>
     <artifactId>product-service-infrastructure-port</artifactId>
     <dependencies>
+        <!-- OpenFeign 跨服务调用 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-openfeign</artifactId>
+        </dependency>
+
+        <!-- Spring Cloud 服务名称负载均衡 -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-loadbalancer</artifactId>
+        </dependency>
+
+        <!-- HTTP 请求上下文 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- 单元测试 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>product-service-application</artifactId></dependency>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>product-service-infrastructure</artifactId></dependency>
     </dependencies>

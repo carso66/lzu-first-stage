@@ -5,6 +5,7 @@ import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.request.account.CreateAccountRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
@@ -40,15 +41,18 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     private final PasswordAbilityProvider passwordAbilityProvider;
     private final TokenAbilityProvider tokenAbilityProvider;
     private final SmsAbility smsAbility;
+    private final SellerDomainFacade sellerDomainFacade;
 
     public AccountCmdFacadeImpl(AccountDomainFacade accountDomainFacade,
                                 PasswordAbilityProvider passwordAbilityProvider,
                                 TokenAbilityProvider tokenAbilityProvider,
-                                SmsAbility smsAbility) {
+                                SmsAbility smsAbility,
+                                SellerDomainFacade sellerDomainFacade) {
         this.accountDomainFacade = accountDomainFacade;
         this.passwordAbilityProvider = passwordAbilityProvider;
         this.tokenAbilityProvider = tokenAbilityProvider;
         this.smsAbility = smsAbility;
+        this.sellerDomainFacade = sellerDomainFacade;
     }
 
     /**
@@ -62,13 +66,19 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         AccountDomainService.checkLogin(account, request.getPassword(), passwordAbility);
 
         AccountInfo info = account.getAccountInfo();
-        UserContext userContext = new UserContext(account.getId(), account.getId(),
+        // 账号 ID 用于鉴权，卖家详情接口需要卖家档案 ID。
+        Long accountId = account.getId();
+        Long userId = accountId;
+        if (info.getRole() == UserTypeEnum.SELLER) {
+            userId = sellerDomainFacade.getByAccountId(accountId).getId();
+        }
+        UserContext userContext = new UserContext(accountId, userId,
                 info.getRole().name(), info.getName());
         TokenAbility tokenAbility = tokenAbilityProvider.getDefault();
         LoginResponse response = new LoginResponse();
         response.setToken(tokenAbility.issue(userContext));
-        response.setAccountId(account.getId());
-        response.setUserId(account.getId());
+        response.setAccountId(accountId);
+        response.setUserId(userId);
         response.setRole(info.getRole().name());
         response.setName(info.getName());
         return response;

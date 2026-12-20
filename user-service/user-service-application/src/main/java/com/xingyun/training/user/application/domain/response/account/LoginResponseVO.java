@@ -18,8 +18,8 @@ public class LoginResponseVO {
     /** 账号 id */
     @Schema(description = "账号 ID", example = "1")
     private Long accountId;
-    /** 用户 id */
-    @Schema(description = "用户 ID", example = "1")
+    /** 卖家使用卖家档案 ID，买家沿用账号 ID。 */
+    @Schema(description = "SELLER 对应 sellerId，BUYER 沿用 accountId", example = "1")
     private Long userId;
     /** 角色 */
     @Schema(description = "角色（BUYER / SELLER）", example = "BUYER")

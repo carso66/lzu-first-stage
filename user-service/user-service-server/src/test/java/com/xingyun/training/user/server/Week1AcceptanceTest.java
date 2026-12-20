@@ -1,8 +1,10 @@
 package com.xingyun.training.user.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.util.MaskUtil;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +26,7 @@ class Week1AcceptanceTest {
     @LocalServerPort private int port;
     private TestRestTemplate http;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private TokenAbilityProvider tokenAbilityProvider;
 
     @BeforeEach
     void prepareHttpClient() {
@@ -56,7 +59,14 @@ class Week1AcceptanceTest {
         JsonNode seller = success(send(HttpMethod.POST, "/api/sellers/register", sellerRequest, null));
         long sellerId = seller.path("sellerId").asLong();
         long sellerAccountId = seller.path("accountId").asLong();
-        String sellerToken = login(sellerRequest);
+        JsonNode sellerLogin = loginData(sellerRequest);
+        assertEquals(sellerAccountId, sellerLogin.required("accountId").longValue());
+        assertEquals(sellerId, sellerLogin.required("userId").longValue());
+        String sellerToken = sellerLogin.required("token").asText();
+        UserContext identity = tokenAbilityProvider.getDefault().parse(sellerToken);
+        assertEquals(sellerAccountId, identity.getAccountId());
+        assertEquals(sellerId, identity.getUserId());
+        assertEquals("SELLER", identity.getRole());
         JsonNode detail = success(get("/api/sellers/" + sellerId, sellerToken));
         assertEquals(sellerAccountId, detail.path("accountId").asLong());
         assertEquals(sellerRequest.get("shopName"), detail.path("shopName").asText());
@@ -190,11 +200,14 @@ class Week1AcceptanceTest {
     }
 
     private String login(Map<String, Object> request) {
-        JsonNode data = success(send(HttpMethod.POST, "/api/accounts/login",
-                Map.of("account", request.get("account"), "password", request.get("password")), null));
-        String token = data.path("token").asText();
+        String token = loginData(request).path("token").asText();
         assertFalse(token.isBlank());
         return token;
+    }
+
+    private JsonNode loginData(Map<String, Object> request) {
+        return success(send(HttpMethod.POST, "/api/accounts/login",
+                Map.of("account", request.get("account"), "password", request.get("password")), null));
     }
 
     private ResponseEntity<JsonNode> get(String path, String token) {
