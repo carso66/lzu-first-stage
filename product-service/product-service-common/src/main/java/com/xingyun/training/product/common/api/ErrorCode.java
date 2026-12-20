@@ -14,6 +14,8 @@ public enum ErrorCode {
     NOT_FOUND(404, "资源不存在"),
     CONFLICT(409, "资源冲突"),
     INTERNAL_ERROR(500, "系统异常"),
+    /** 无法可靠确认远程身份时拒绝操作，不降级为默认有效卖家。 */
+    USER_SERVICE_UNAVAILABLE(503, "用户服务暂不可用"),
     CATEGORY_NOT_FOUND(4001, "类目不存在"),
     CATEGORY_NAME_EXISTS(4002, "同级类目重名"),
     CATEGORY_CYCLE(4003, "类目不能成环"),

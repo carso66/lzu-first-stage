@@ -64,6 +64,7 @@ public class GlobalExceptionHandler {
             case 404, 4001, 4101, 4201 -> HttpStatus.NOT_FOUND;
             case 409, 4002, 4202 -> HttpStatus.CONFLICT;
             case 500 -> HttpStatus.INTERNAL_SERVER_ERROR;
+            case 503 -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
     }
