@@ -1,3 +1,4 @@
+-- 仅供可丢弃的本地 H2/隔离测试库初始化；持久环境不能直接执行本重建脚本。
 DROP TABLE IF EXISTS sku;
 DROP TABLE IF EXISTS product;
 DROP TABLE IF EXISTS attribute_template;
@@ -40,6 +41,8 @@ CREATE TABLE product (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     category_id BIGINT NOT NULL,
+    -- 商品归属必须明确，不默认填账号编号或某个固定卖家。
+    seller_id BIGINT NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
     attributes TEXT,
     created_at BIGINT,
