@@ -8,8 +8,9 @@ import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.function.Consumer;
 /**
- * 类目领域门面实现，协调仓储查询、查重与保存
+ * 类目领域门面实现，协调仓储查询、查重、保存与差异更新
  */
 @Service
 public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
@@ -40,13 +41,7 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
         }
 
         // 新增时不排除任何已有记录
-        boolean exists = categoryRepository.existsSiblingName(
-                category.getParentId(), category.getName(), null);
-
-        // 重名立即拒绝，不继续调用保存方法
-        if (exists) {
-            throw new BizException(ErrorCode.CATEGORY_NAME_EXISTS);
-        }
+        assertSiblingNameAvailable(category.getParentId(), category.getName(), null);
 
         return categoryRepository.save(category);
     }
@@ -60,6 +55,20 @@ public class CategoryDomainFacadeImpl implements CategoryDomainFacade {
     public List<Category> findAll() {
         // 通过仓储接口读取数据，不直接访问 Mapper
         return categoryRepository.findAll();
+    }
+
+    /** 新增和修改复用相同的同级查重规则，修改时允许保留自己的名称。 */
+    @Override
+    public void assertSiblingNameAvailable(Long parentId, String name, Long excludeId) {
+        if (categoryRepository.existsSiblingName(parentId, name, excludeId)) {
+            throw new BizException(ErrorCode.CATEGORY_NAME_EXISTS);
+        }
+    }
+
+    /** 不将 PO 或 Mapper 泄露到 Cmd，也不在此新开独立事务。 */
+    @Override
+    public void update(Long id, Consumer<Category> consumer) {
+        categoryRepository.update(id, consumer);
     }
 
 }
