@@ -33,6 +33,9 @@ CREATE TABLE attribute_template (
 );
 CREATE INDEX idx_attribute_category ON attribute_template(category_id);
 
+-- 同类目属性名唯一，不同类目的模板允许同名；用于兜底并发新增冲突。
+CREATE UNIQUE INDEX uk_attribute_category_name ON attribute_template(category_id, name);
+
 CREATE TABLE product (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
