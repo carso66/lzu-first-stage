@@ -30,7 +30,7 @@ public interface SellerFacade {
 
     /**
      * 查询当前有效卖家，无账号/卖家编号入参；身份由已验证的登录上下文确定。
-     * 调用方须透传原 Bearer Token，HTTP 服务端入口及鉴权接线在后续小块完成。
+     * 调用方须透传原 Bearer Token；服务端对内部路径鉴权，并再次校验实时账号与卖家状态。
      */
     @GetMapping(UserApiConstants.SELLER_CURRENT)
     ApiResponse<CurrentSellerResponse> current();

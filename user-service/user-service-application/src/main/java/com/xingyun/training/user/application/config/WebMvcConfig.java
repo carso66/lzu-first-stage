@@ -25,7 +25,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(tokenInterceptor)
-                .addPathPatterns(UserApiConstants.API_PATH_PATTERN)
+                .addPathPatterns(UserApiConstants.API_PATH_PATTERN,
+                        UserApiConstants.INTERNAL_PATH_PATTERN)
                 .excludePathPatterns(
                         UserApiConstants.ACCOUNT_LOGIN,
                         UserApiConstants.ACCOUNT_SMS_CODE,
