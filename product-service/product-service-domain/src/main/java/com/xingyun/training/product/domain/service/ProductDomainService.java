@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 商品发布、归属与上下架的纯领域规则；只接收已加载对象，不读取上下文、数据库或远程服务。
+ * 商品发布、归属、上下架及SKU可售性的纯领域规则；只接收已加载对象，不读取上下文、数据库或远程服务。
  *
  * @author 训练项目组
  * @date 2026-12-21
@@ -139,6 +139,55 @@ public final class ProductDomainService {
         assertOwnedBy(product, seller);
         assertKnownStatus(product);
         return changeStatus(product, ProductStatus.OFF);
+    }
+
+    /**
+     * 判断当前快照是否至少可买一件；正常的草稿、下架、禁用或零库存返回false。
+     * 只检查本商品与指定SKU，不加载类目、模板或其他规格，也不重新校验卖家资格。
+     *
+     * @param product SKU所属商品主表；缺失表示持久化关系异常，不能伪造上下架状态
+     * @param sku 已加载的持久化SKU；null表示不存在，抛SKU_NOT_FOUND
+     * @return 商品ON、SKU启用且库存大于零时为true；不保证指定数量足够或后续一定扣减成功
+     */
+    public static boolean isSkuSellable(Product product, Sku sku) {
+        assertStoredSku(product, sku);
+        return product.getStatus() == ProductStatus.ON
+                && sku.getStatus() == CommonStatus.ENABLED
+                && sku.getStock().getValue() > 0;
+    }
+
+    /**
+     * 检查扣库存的数量、商品上架与SKU启用前置条件，不执行内存扣减。
+     * 库存是否足够必须由后续数据库条件UPDATE决定；包括零库存也不能在此误报403。
+     *
+     * @param product 外层已在本次可写事务内锁定的所属商品；本方法不能验证或代替数据库锁
+     * @param sku 已读取的目标SKU，不要求加载完整规格列表
+     * @param quantity 非空正整数；允许Integer最大值，不自行设置额外上限
+     */
+    public static void assertStockDeductible(Product product, Sku sku, Integer quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        assertStoredSku(product, sku);
+        if (product.getStatus() != ProductStatus.ON || sku.getStatus() != CommonStatus.ENABLED) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        // 不用isSkuSellable作为扣减门槛：余量不足/竞争失败由条件更新零行映射4202。
+    }
+
+    /** 查询与扣减共用持久化快照检查；坏关系或缺失字段明确500，不默认为不可售。 */
+    private static void assertStoredSku(Product product, Sku sku) {
+        if (sku == null) {
+            throw new BizException(ErrorCode.SKU_NOT_FOUND);
+        }
+        if (product == null || product.getId() == null || product.getId() <= 0
+                || product.getStatus() == null
+                || sku.getId() == null || sku.getId() <= 0
+                || sku.getProductId() == null || sku.getProductId() <= 0
+                || !Objects.equals(product.getId(), sku.getProductId())
+                || sku.getStatus() == null || sku.getPrice() == null || sku.getStock() == null) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
     }
 
     /** 读取的商品必须具有明确状态，不能通过一次操作悄悄修复坏存储快照。 */
