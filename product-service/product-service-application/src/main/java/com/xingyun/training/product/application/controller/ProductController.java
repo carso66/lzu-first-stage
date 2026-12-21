@@ -19,12 +19,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 商品 HTTP 入口只负责路由、参数校验和 VO 转换，业务统一交给客户端门面。 */
-@Tag(name = "商品接口", description = "商品发布、完整详情与分页查询")
+@Tag(name = "商品接口", description = "商品发布、完整查询与本人上下架")
 @RestController
 @RequestMapping(ProductApiConstants.PRODUCT_BASE)
 public class ProductController {
@@ -74,5 +75,39 @@ public class ProductController {
                 ProductRequestConverter.INSTANCE.toPageRequest(vo));
         return new ApiResponse<>(response.getCode(), response.getMessage(),
                 ProductVOConverter.INSTANCE.toVOPage(response.getData()));
+    }
+
+    /**
+     * 本人上架入口，仅绑定路径编号并转交门面，不在Controller重复权限或事务规则。
+     *
+     * @param id 正整数商品编号
+     * @return 门面原始信封，成功时data为null
+     */
+    @Operation(summary = "上架商品", description = "需SELLER的Bearer Token，每次实时确认账号和卖家档案均启用，"
+            + "仅商品所属卖家可操作。无请求体；持商品行锁复检直接类目启用、直接模板必填属性和可用SKU，"
+            + "不继承父模板，零价格/零库存允许。已ON仍复检，通过后成功且不重复更新。"
+            + "未登录401，无权限403，非法编号/不满足规格条件400，商品不存在404（4101），"
+            + "无法可靠确认卖家身份503；失败保持原状态，成功data=null。")
+    @PutMapping(ProductApiConstants.PRODUCT_ON_SHELF_PATH)
+    public ApiResponse<Void> onShelf(
+            @Parameter(description = "正整数商品编号") @PathVariable("id") Long id) {
+        return productFacade.onShelf(id);
+    }
+
+    /**
+     * 本人下架入口，无需请求体或输出VO，所有用例规则复用既有Cmd。
+     *
+     * @param id 正整数商品编号
+     * @return 门面原始信封，成功时data为null
+     */
+    @Operation(summary = "下架商品", description = "需SELLER的Bearer Token，每次实时确认账号和卖家档案均启用，"
+            + "仅商品所属卖家可操作；卖家禁用后本人也不能下架。无请求体，持商品行锁修改状态，"
+            + "不复检类目/属性/SKU，不修改SKU价格和库存。草稿可直接下架，已OFF再次下架成功且不更新。"
+            + "未登录401，无权限403，非法编号400，商品不存在404（4101），"
+            + "无法可靠确认卖家身份503；失败保持原状态，成功data=null。")
+    @PutMapping(ProductApiConstants.PRODUCT_OFF_SHELF_PATH)
+    public ApiResponse<Void> offShelf(
+            @Parameter(description = "正整数商品编号") @PathVariable("id") Long id) {
+        return productFacade.offShelf(id);
     }
 }

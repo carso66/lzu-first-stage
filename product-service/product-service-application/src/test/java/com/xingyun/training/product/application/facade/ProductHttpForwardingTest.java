@@ -48,6 +48,26 @@ class ProductHttpForwardingTest {
                 productCmd, productQuery);
     }
 
+    /** 无业务数据需要转换时，Controller返回原信封，不把错误或null data重写为成功。 */
+    @Test
+    void controllerPreservesShelfEnvelopesAndPropagatesFailures() {
+        ApiResponse<Void> onResponse = new ApiResponse<>(123, "上架消息", null);
+        ApiResponse<Void> offResponse = new ApiResponse<>(456, "下架消息", null);
+        when(remoteFacade.onShelf(20L)).thenReturn(onResponse);
+        when(remoteFacade.offShelf(20L)).thenReturn(offResponse);
+        ProductController controller = new ProductController(remoteFacade);
+        assertSame(onResponse, controller.onShelf(20L));
+        assertSame(offResponse, controller.offShelf(20L));
+        BizException failure = new BizException(ErrorCode.USER_SERVICE_UNAVAILABLE);
+        when(remoteFacade.onShelf(20L)).thenThrow(failure);
+        when(remoteFacade.offShelf(20L)).thenThrow(failure);
+        assertSame(failure, assertThrows(BizException.class, () -> controller.onShelf(20L)));
+        assertSame(failure, assertThrows(BizException.class, () -> controller.offShelf(20L)));
+        verify(remoteFacade, times(2)).onShelf(20L);
+        verify(remoteFacade, times(2)).offShelf(20L);
+        verifyNoMoreInteractions(remoteFacade);
+    }
+
     /** 上下架门面仅薄转发Cmd，成功信封data=null；失败原样传播，不自行放行。 */
     @Test
     void facadeForwardsShelfCommandsWithNullSuccessDataAndPreservesFailure() {
