@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 商品发布的纯领域规则；只接收已加载对象，不读取上下文、数据库或远程服务。
+ * 商品发布、归属与上下架的纯领域规则；只接收已加载对象，不读取上下文、数据库或远程服务。
  *
  * @author 训练项目组
  * @date 2026-12-21
@@ -39,9 +39,7 @@ public final class ProductDomainService {
      * @return 不含编号、所属商品编号和持久化元数据的规格
      */
     public static Sku createSku(String spec, Long price, Integer stock, Integer status) {
-        if (spec != null && spec.length() > ProductConstants.MAX_SPEC_LENGTH) {
-            throw new BizException(ErrorCode.PARAM_ERROR);
-        }
+        assertSpec(spec);
         CommonStatus skuStatus = parseSkuStatus(status);
         Sku sku = new Sku();
         sku.setSpec(spec);
@@ -80,6 +78,113 @@ public final class ProductDomainService {
         product.setAttributes(attributeSnapshot);
         product.setSkus(skuSnapshots);
         return product;
+    }
+
+    /**
+     * 检查已持久化商品是否属于当前可信卖家；不把账号编号当成卖家编号。
+     * 调用方必须先通过 UserAbility 获取本次有效身份，本方法不能代替实时资格检查。
+     *
+     * @param product 已加载的商品主表，null 表示商品不存在
+     * @param seller 本次已验证账号和卖家均启用的身份
+     */
+    public static void assertOwnedBy(Product product, SellerIdentity seller) {
+        if (seller == null) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+        if (product == null) {
+            throw new BizException(ErrorCode.PRODUCT_NOT_FOUND);
+        }
+        // 缺失持久化标识属于内部装配错误，不猜测归属，也不把坏对象当成合法草稿。
+        if (product.getId() == null || product.getId() <= 0
+                || product.getSellerId() == null || product.getSellerId() <= 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        if (!Objects.equals(product.getSellerId(), seller.getSellerId())) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
+    }
+
+    /**
+     * 复检后上架，只在全部检查通过后修改商品状态，不修改其他字段或任何 SKU。
+     * 已经 ON 也必须复检，失败保留原状态；成功但状态未变时无需再次写库。
+     *
+     * @param product 已加载全部 SKU 的已持久化商品
+     * @param seller 本次实时验证的有效卖家，必须与商品真实归属一致
+     * @param category 已加载的直接类目，必须存在且启用
+     * @param templates 仅直接类目的模板，不继承父类目模板
+     * @return 状态是否改变；false 表示复检成功且原来已上架，不表示失败
+     */
+    public static boolean onShelf(Product product, SellerIdentity seller, Category category,
+                                  List<AttributeTemplate> templates) {
+        assertOwnedBy(product, seller);
+        assertKnownStatus(product);
+        assertCategoryAndSeller(category, seller);
+        if (!Objects.equals(product.getCategoryId(), category.getId())) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        Map<String, String> attributes = product.getAttributes() == null ? Map.of() : product.getAttributes();
+        assertRequiredAttributes(category.getId(), attributes, templates);
+        assertSaleSkus(product);
+        return changeStatus(product, ProductStatus.ON);
+    }
+
+    /**
+     * 本人下架，不要求类目仍启用、属性仍齐全或 SKU 仍可用；草稿也可直接下架。
+     *
+     * @param product 已持久化商品主表，下架无需加载类目、模板或 SKU
+     * @param seller 本次实时验证的有效卖家；被禁用卖家不能通过本方法获得例外
+     * @return 状态是否改变；原本 OFF 时成功返回 false，调用方应跳过更新
+     */
+    public static boolean offShelf(Product product, SellerIdentity seller) {
+        assertOwnedBy(product, seller);
+        assertKnownStatus(product);
+        return changeStatus(product, ProductStatus.OFF);
+    }
+
+    /** 读取的商品必须具有明确状态，不能通过一次操作悄悄修复坏存储快照。 */
+    private static void assertKnownStatus(Product product) {
+        if (product.getStatus() == null) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+    }
+
+    /** 已存规格不采用新建时的 null 状态默认值，也不丢弃禁用或不合法的成员。 */
+    private static void assertSaleSkus(Product product) {
+        List<Sku> skus = product.getSkus();
+        if (skus == null || skus.isEmpty()) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        boolean hasEnabled = false;
+        for (Sku sku : skus) {
+            if (sku == null || sku.getPrice() == null || sku.getStock() == null || sku.getStatus() == null) {
+                throw new BizException(ErrorCode.PARAM_ERROR);
+            }
+            if (!Objects.equals(product.getId(), sku.getProductId())) {
+                throw new BizException(ErrorCode.INTERNAL_ERROR);
+            }
+            assertSpec(sku.getSpec());
+            // Price/Stock 工厂已保证值非空非负；这里不重建规格，以免丢失原编号和元数据。
+            hasEnabled |= sku.getStatus() == CommonStatus.ENABLED;
+        }
+        if (!hasEnabled) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+    }
+
+    /** 最后一步才修改状态；时间、版本与真实更新结果由后续仓储负责。 */
+    private static boolean changeStatus(Product product, ProductStatus target) {
+        if (product.getStatus() == target) {
+            return false;
+        }
+        product.setStatus(target);
+        return true;
+    }
+
+    /** 新建与上架共用规格描述边界，不解析 spec 或额外校验可选值。 */
+    private static void assertSpec(String spec) {
+        if (spec != null && spec.length() > ProductConstants.MAX_SPEC_LENGTH) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
     }
 
     /** 不沿用 CommonStatus.from 的宽松回落，避免未知状态被悄悄解释为禁用。 */
