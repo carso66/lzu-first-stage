@@ -90,6 +90,58 @@ public class ProductDomainFacadeImpl implements ProductDomainFacade {
         return product;
     }
 
+    /** 单规格读取先区分不存在；仓储返回错编号或缺失所属商品编号属于内部装配错误。 */
+    @Override
+    public Sku getSkuById(Long skuId) {
+        if (skuId == null || skuId <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        Sku sku = skuRepository.findById(skuId)
+                .orElseThrow(() -> new BizException(ErrorCode.SKU_NOT_FOUND));
+        if (!Objects.equals(skuId, sku.getId()) || sku.getProductId() == null || sku.getProductId() <= 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        return sku;
+    }
+
+    /** 查询只读所属主表，不通过完整商品详情加载所有规格。 */
+    @Override
+    public Product getSkuProduct(Sku sku) {
+        return readSkuProduct(sku, false);
+    }
+
+    /** 锁端口复用调用方可写事务；不能在此开一个读取后立即释放的短事务。 */
+    @Override
+    public Product getSkuProductForUpdate(Sku sku) {
+        return readSkuProduct(sku, true);
+    }
+
+    /** 同聚合两张表在Java组合；孤立SKU是关系损坏，不误报普通商品不存在4101。 */
+    private Product readSkuProduct(Sku sku, boolean forUpdate) {
+        if (sku == null || sku.getId() == null || sku.getId() <= 0
+                || sku.getProductId() == null || sku.getProductId() <= 0) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        Product product = (forUpdate ? productRepository.findByIdForUpdate(sku.getProductId())
+                : productRepository.findById(sku.getProductId()))
+                .orElseThrow(() -> new BizException(ErrorCode.INTERNAL_ERROR));
+        if (!Objects.equals(sku.getProductId(), product.getId())) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        return product;
+    }
+
+    /** 影响零行统一4202；前置存在性/启停检查与商品锁由Cmd协调，不伪造成功。 */
+    @Override
+    public void deductStock(Long skuId, int quantity) {
+        if (skuId == null || skuId <= 0 || quantity <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        if (!skuRepository.deductStock(skuId, quantity)) {
+            throw new BizException(ErrorCode.STOCK_NOT_ENOUGH);
+        }
+    }
+
     /** 与已有详情共用完整规格装配，只复制列表，不克隆或丢弃已持久化的SKU身份。 */
     @Override
     public void loadSkus(Product product) {

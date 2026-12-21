@@ -1,6 +1,7 @@
 package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.domain.dto.SkuDTO;
@@ -13,6 +14,7 @@ import com.xingyun.training.product.domain.aggregate.product.valueobject.Price;
 import com.xingyun.training.product.domain.aggregate.product.valueobject.Stock;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 
@@ -40,6 +42,11 @@ public interface ProductConverter {
 
     /** 商品内嵌规格使用名词 DTO，不嵌套另一个接口的 Response。 */
     SkuDTO toSkuDTO(Sku sku);
+
+    /** 内部SKU独立响应复用字段转换；状态/可售性由调用方传入，不在转换器查库或重写规则。 */
+    @Mapping(target = "productStatus", source = "productStatus")
+    @Mapping(target = "sellable", source = "sellable")
+    SkuResponse toSkuResponse(Sku sku, ProductStatus productStatus, boolean sellable);
 
     /** 保持所有规格和仓储顺序，不过滤禁用或零库存规格。 */
     List<SkuDTO> toSkuDTOs(List<Sku> skus);

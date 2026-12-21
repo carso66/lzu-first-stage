@@ -9,6 +9,7 @@ import com.xingyun.training.product.application.security.CurrentSellerResolver;
 import com.xingyun.training.product.application.security.LoginAccessChecker;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
+import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.domain.constants.ProductConstants;
@@ -26,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 商品写编排：角色与输入 → 实时有效卖家 → 跨聚合数据/领域规则 → 本地事务保存。
+ * 商品写编排：发布/上下架校验有效卖家，内部扣减按商品状态与SKU条件更新，不附加卖家权限。
  * 上下架在远程校验完成后才锁商品行，锁覆盖归属检查、上架复检与局部状态更新。
  *
  * @author 训练项目组
@@ -40,7 +41,7 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     private final AttributeTemplateDomainFacade attributeTemplateDomainFacade;
     /** 同一个商品聚合的组合持久化能力。 */
     private final ProductDomainFacade productDomainFacade;
-    /** 先拒绝买家，避免输入错误掩盖权限错误。 */
+    /** 发布/上下架先拒绝买家；内部扣库存不调用卖家角色检查。 */
     private final LoginAccessChecker loginAccessChecker;
     /** 每次查询真实有效卖家，不以角色通过代替实时资格。 */
     private final CurrentSellerResolver currentSellerResolver;
@@ -99,6 +100,24 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
         if (ProductDomainService.offShelf(product, seller)) {
             productDomainFacade.updateStatus(id, product.getStatus());
         }
+    }
+
+    /**
+     * 内部扣减不要求卖家身份或商品归属；HTTP登录沿用内部路径Token拦截器。
+     * 先读SKU定位商品，再锁主表并检查最新商品状态，最后用条件UPDATE判定余量。
+     */
+    @Override
+    @Transactional
+    public boolean deductStock(Long skuId, StockDeductRequest request) {
+        if (skuId == null || skuId <= 0 || request == null
+                || request.getQuantity() == null || request.getQuantity() <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        Sku sku = productDomainFacade.getSkuById(skuId);
+        Product product = productDomainFacade.getSkuProductForUpdate(sku);
+        ProductDomainService.assertStockDeductible(product, sku, request.getQuantity());
+        productDomainFacade.deductStock(skuId, request.getQuantity());
+        return true;
     }
 
     /** 先角色后编号，避免无权请求先读库；非法编号不远程查人，合法请求每次重新确认身份。 */

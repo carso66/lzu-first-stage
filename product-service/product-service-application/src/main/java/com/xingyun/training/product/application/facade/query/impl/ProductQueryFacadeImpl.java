@@ -4,12 +4,16 @@ import com.xingyun.training.product.application.converter.ProductConverter;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.client.request.ProductPageRequest;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.domain.constants.PageConstants;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.ProductStatus;
+import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
+import com.xingyun.training.product.domain.aggregate.product.root.Product;
+import com.xingyun.training.product.domain.service.ProductDomainService;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,6 +37,15 @@ public class ProductQueryFacadeImpl implements ProductQueryFacade {
     @Override
     public ProductResponse detail(Long id) {
         return ProductConverter.INSTANCE.toResponse(productDomainFacade.getById(id));
+    }
+
+    /** 单次SKU读取加单次主表读取，正常不可售仍返回详情，不请求用户服务或加载完整商品。 */
+    @Override
+    public SkuResponse getSku(Long skuId) {
+        Sku sku = productDomainFacade.getSkuById(skuId);
+        Product product = productDomainFacade.getSkuProduct(sku);
+        boolean sellable = ProductDomainService.isSkuSellable(product, sku);
+        return ProductConverter.INSTANCE.toSkuResponse(sku, product.getStatus(), sellable);
     }
 
     /** 校验原始请求并解析状态，再交领域门面读取完整页；不修改调用方的请求对象。 */

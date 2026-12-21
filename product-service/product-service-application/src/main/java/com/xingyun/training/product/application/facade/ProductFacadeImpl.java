@@ -19,9 +19,6 @@ import com.xingyun.training.product.application.facade.query.AttributeTemplateQu
 import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 
-import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.stereotype.Service;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 
@@ -36,8 +33,6 @@ import java.util.List;
  **/
 @Service
 public class ProductFacadeImpl implements ProductFacade {
-
-    private static final String TODO = "TODO: W2 实现商品域";
 
     /** 类目写操作入口，负责执行新增、修改等用例 */
     private final CategoryCmdFacade categoryCmdFacade;
@@ -147,14 +142,15 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(null);
     }
 
+    /** 内部查询仅转交Query，包含正常不可售SKU，不在门面重复领域规则。 */
     @Override
-    public ApiResponse<SkuResponse> getSku(@PathVariable("skuId") Long skuId) {
-        throw new UnsupportedOperationException(TODO + " - 内部 SKU 查询");
+    public ApiResponse<SkuResponse> getSku(Long skuId) {
+        return ApiResponse.success(productQueryFacade.getSku(skuId));
     }
 
+    /** 只包装Cmd成功true；不足、不可售或持久化异常一律原样传播。 */
     @Override
-    public ApiResponse<Boolean> deductStock(@PathVariable("skuId") Long skuId,
-                                            @Valid @RequestBody StockDeductRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 扣库存");
+    public ApiResponse<Boolean> deductStock(Long skuId, StockDeductRequest request) {
+        return ApiResponse.success(productCmdFacade.deductStock(skuId, request));
     }
 }

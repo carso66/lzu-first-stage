@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.converter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.domain.dto.SkuDTO;
 import com.xingyun.training.product.common.exception.BizException;
@@ -36,6 +37,28 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @date 2026-12-21
  */
 class ProductConverterTest {
+    /** 内部响应独立扩两字段，金额/库存保持最大整数值，商品内嵌SKU仍保持原六字段。 */
+    @Test
+    void convertsInternalSkuContractWithoutChangingEmbeddedSkuShape() {
+        Sku sku = product(ProductStatus.OFF).getSkus().get(1);
+        SkuResponse response = ProductConverter.INSTANCE.toSkuResponse(sku, ProductStatus.OFF, false);
+        assertEquals(sku.getId(), response.getId());
+        assertEquals(sku.getProductId(), response.getProductId());
+        assertEquals(sku.getSpec(), response.getSpec());
+        assertEquals(Long.MAX_VALUE, response.getPrice());
+        assertEquals(Integer.MAX_VALUE, response.getStock());
+        assertEquals(0, response.getStatus());
+        assertEquals("OFF", response.getProductStatus());
+        assertEquals(false, response.isSellable());
+        JsonNode tree = new ObjectMapper().valueToTree(response);
+        Set<String> fields = new HashSet<>();
+        tree.fieldNames().forEachRemaining(fields::add);
+        assertEquals(Set.of("id", "productId", "spec", "price", "stock", "status", "productStatus", "sellable"),
+                fields);
+        assertTrue(tree.path("sellable").isBoolean());
+        assertTrue(tree.path("price").isIntegralNumber());
+    }
+
     /** 商品全部状态均保留完整规格，不把商品 ON/OFF 误当成 SKU 自身状态。 */
     @ParameterizedTest
     @EnumSource(ProductStatus.class)

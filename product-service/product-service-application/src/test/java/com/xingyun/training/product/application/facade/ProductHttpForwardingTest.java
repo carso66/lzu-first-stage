@@ -12,7 +12,9 @@ import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.ProductPageRequest;
+import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.api.ErrorCode;
@@ -46,6 +48,31 @@ class ProductHttpForwardingTest {
     void setUp() {
         facade = new ProductFacadeImpl(categoryCmd, categoryQuery, templateCmd, templateQuery,
                 productCmd, productQuery);
+    }
+
+    /** 内部两个入口只转发原编号/请求并包装结果，库存冲突或查询异常不变成成功。 */
+    @Test
+    void facadeForwardsInternalSkuUseCasesAndPreservesFailures() {
+        SkuResponse sku = new SkuResponse();
+        StockDeductRequest request = new StockDeductRequest();
+        request.setQuantity(1);
+        when(productQuery.getSku(20L)).thenReturn(sku);
+        when(productCmd.deductStock(20L, request)).thenReturn(true);
+        assertSame(sku, facade.getSku(20L).getData());
+        ApiResponse<Boolean> result = facade.deductStock(20L, request);
+        assertEquals(0, result.getCode());
+        assertEquals("success", result.getMessage());
+        assertEquals(Boolean.TRUE, result.getData());
+        BizException missing = new BizException(ErrorCode.SKU_NOT_FOUND);
+        BizException conflict = new BizException(ErrorCode.STOCK_NOT_ENOUGH);
+        when(productQuery.getSku(20L)).thenThrow(missing);
+        when(productCmd.deductStock(20L, request)).thenThrow(conflict);
+        assertSame(missing, assertThrows(BizException.class, () -> facade.getSku(20L)));
+        assertSame(conflict, assertThrows(BizException.class, () -> facade.deductStock(20L, request)));
+        verify(productQuery, times(2)).getSku(20L);
+        verify(productCmd, times(2)).deductStock(20L, request);
+        verifyNoMoreInteractions(productQuery, productCmd);
+        verifyNoInteractions(categoryCmd, categoryQuery, templateCmd, templateQuery);
     }
 
     /** 无业务数据需要转换时，Controller返回原信封，不把错误或null data重写为成功。 */
