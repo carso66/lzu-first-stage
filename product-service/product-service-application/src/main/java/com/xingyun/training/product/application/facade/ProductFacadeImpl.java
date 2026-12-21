@@ -133,14 +133,18 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(productQueryFacade.page(request));
     }
 
+    /** 只薄转发上架用例，成功data为null；不在门面重复身份校验或开启短事务。 */
     @Override
-    public ApiResponse<Void> onShelf(@PathVariable("id") Long id) {
-        throw new UnsupportedOperationException(TODO + " - 上架");
+    public ApiResponse<Void> onShelf(Long id) {
+        productCmdFacade.onShelf(id);
+        return ApiResponse.success(null);
     }
 
+    /** 下架复用Cmd持锁与跳过重复写入规则，异常原样交给上层统一处理。 */
     @Override
-    public ApiResponse<Void> offShelf(@PathVariable("id") Long id) {
-        throw new UnsupportedOperationException(TODO + " - 下架");
+    public ApiResponse<Void> offShelf(Long id) {
+        productCmdFacade.offShelf(id);
+        return ApiResponse.success(null);
     }
 
     @Override

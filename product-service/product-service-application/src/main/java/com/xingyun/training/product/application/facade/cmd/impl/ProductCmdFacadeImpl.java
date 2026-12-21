@@ -26,7 +26,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 发布编排：角色 → 基础输入 → 远程有效卖家 → 类目/直接模板 → 领域规则 → 事务保存。
+ * 商品写编排：角色与输入 → 实时有效卖家 → 跨聚合数据/领域规则 → 本地事务保存。
+ * 上下架在远程校验完成后才锁商品行，锁覆盖归属检查、上架复检与局部状态更新。
  *
  * @author 训练项目组
  * @date 2026-12-21
@@ -69,6 +70,44 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
         Product product = ProductDomainService.create(request.getName(), category, seller,
                 request.getAttributes(), skus, templates);
         return ProductConverter.INSTANCE.toResponse(productDomainFacade.create(product));
+    }
+
+    /**
+     * 本次有效本人卖家复检后上架；事务由Spring代理开启，商品行锁直至提交/回滚才释放。
+     * 身份请求发生在锁之前；原ON仍完整复检，成功但状态不变则不发UPDATE。
+     */
+    @Override
+    @Transactional
+    public void onShelf(Long id) {
+        SellerIdentity seller = requireShelfSeller(id);
+        Product product = productDomainFacade.getByIdForUpdate(id);
+        ProductDomainService.assertOwnedBy(product, seller);
+        Category category = categoryDomainFacade.getById(product.getCategoryId());
+        List<AttributeTemplate> templates = attributeTemplateDomainFacade.listByCategoryId(product.getCategoryId());
+        productDomainFacade.loadSkus(product);
+        if (ProductDomainService.onShelf(product, seller, category, templates)) {
+            productDomainFacade.updateStatus(id, product.getStatus());
+        }
+    }
+
+    /** 下架只锁主表，不加载类目/模板/SKU；被禁用卖家仍拒绝，原OFF合法成功但不更新。 */
+    @Override
+    @Transactional
+    public void offShelf(Long id) {
+        SellerIdentity seller = requireShelfSeller(id);
+        Product product = productDomainFacade.getByIdForUpdate(id);
+        if (ProductDomainService.offShelf(product, seller)) {
+            productDomainFacade.updateStatus(id, product.getStatus());
+        }
+    }
+
+    /** 先角色后编号，避免无权请求先读库；非法编号不远程查人，合法请求每次重新确认身份。 */
+    private SellerIdentity requireShelfSeller(Long id) {
+        loginAccessChecker.requireSeller();
+        if (id == null || id <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        return currentSellerResolver.requireEffectiveSeller();
     }
 
     /** 即使跳过 Bean Validation 本地调用，也先挡住非法输入，不先远程查人或读库。 */

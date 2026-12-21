@@ -17,6 +17,15 @@ public interface ProductDomainFacade {
     /** 主表不存在报 4101；存在则一次读取全部 SKU 组装完整聚合。 */
     Product getById(Long id);
 
+    /** 调用方可写事务内锁定商品并返回主表；不存在报4101，暂不加载SKU以便先检查归属。 */
+    Product getByIdForUpdate(Long id);
+
+    /** 按已加载商品的编号一次装入全部SKU，不重新读取主表或跨聚合数据。 */
+    void loadSkus(Product product);
+
+    /** 只写指定商品的状态和必要更新时间；身份、归属、规则及持锁事务由Cmd负责。 */
+    void updateStatus(Long id, ProductStatus status);
+
     /** 主表分页后仅对本页商品一次批量加载全部SKU，保留total和顺序；空页不查SKU。 */
     PageResult<Product> page(int page, int size, String keyword, ProductStatus status, Long categoryId);
 }

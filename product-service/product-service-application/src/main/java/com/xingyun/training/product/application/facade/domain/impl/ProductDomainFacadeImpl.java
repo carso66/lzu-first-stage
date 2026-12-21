@@ -72,13 +72,50 @@ public class ProductDomainFacadeImpl implements ProductDomainFacade {
         }
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new BizException(ErrorCode.PRODUCT_NOT_FOUND));
+        product.setSkus(readSkus(id));
+        return product;
+    }
+
+    /** 锁仅由仓储取得，复用外层事务；先返回主表，让Cmd在访问其他数据之前检查本人。 */
+    @Override
+    public Product getByIdForUpdate(Long id) {
+        if (id == null || id <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        Product product = productRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BizException(ErrorCode.PRODUCT_NOT_FOUND));
+        if (!Objects.equals(id, product.getId())) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        return product;
+    }
+
+    /** 与已有详情共用完整规格装配，只复制列表，不克隆或丢弃已持久化的SKU身份。 */
+    @Override
+    public void loadSkus(Product product) {
+        if (product == null || product.getId() == null || product.getId() <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        product.setSkus(readSkus(product.getId()));
+    }
+
+    /** 原详情与持锁后的规格装配共用一次查询及关联校验，不悄悄过滤坏节点。 */
+    private List<Sku> readSkus(Long id) {
         List<Sku> skus = skuRepository.findByProductId(id);
         if (skus == null || skus.stream().anyMatch(sku -> sku == null || !Objects.equals(id, sku.getProductId()))) {
             // 不过滤掉坏节点再返回“完整详情”，错关联属于内部数据/装配异常。
             throw new BizException(ErrorCode.INTERNAL_ERROR);
         }
-        product.setSkus(new ArrayList<>(skus));
-        return product;
+        return new ArrayList<>(skus);
+    }
+
+    /** 不在此处互调其他领域门面或决定重复状态；局部更新复用已审阅仓储。 */
+    @Override
+    public void updateStatus(Long id, ProductStatus status) {
+        if (id == null || id <= 0 || status == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        productRepository.updateStatus(id, status);
     }
 
     /**

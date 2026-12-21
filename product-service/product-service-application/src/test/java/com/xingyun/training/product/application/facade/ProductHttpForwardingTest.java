@@ -48,6 +48,25 @@ class ProductHttpForwardingTest {
                 productCmd, productQuery);
     }
 
+    /** 上下架门面仅薄转发Cmd，成功信封data=null；失败原样传播，不自行放行。 */
+    @Test
+    void facadeForwardsShelfCommandsWithNullSuccessDataAndPreservesFailure() {
+        var on = facade.onShelf(20L);
+        var off = facade.offShelf(20L);
+        assertEquals(0, on.getCode());
+        assertEquals(0, off.getCode());
+        assertNull(on.getData());
+        assertNull(off.getData());
+        verify(productCmd).onShelf(20L);
+        verify(productCmd).offShelf(20L);
+        BizException failure = new BizException(ErrorCode.FORBIDDEN);
+        doThrow(failure).when(productCmd).onShelf(20L);
+        doThrow(failure).when(productCmd).offShelf(20L);
+        assertSame(failure, assertThrows(BizException.class, () -> facade.onShelf(20L)));
+        assertSame(failure, assertThrows(BizException.class, () -> facade.offShelf(20L)));
+        verifyNoInteractions(productQuery, categoryCmd, categoryQuery, templateCmd, templateQuery);
+    }
+
     /** 分页只委托已审阅 Query，错误直接向外传播，不转换为空页。 */
     @Test
     void facadeForwardsPageAndPropagatesFailure() {
