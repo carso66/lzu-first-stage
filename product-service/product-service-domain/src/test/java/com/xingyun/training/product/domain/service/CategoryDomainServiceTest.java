@@ -1,6 +1,6 @@
 package com.xingyun.training.product.domain.service;
 
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.domain.model.category.Category;
@@ -79,7 +79,7 @@ class CategoryDomainServiceTest {
         parent.setStatus(CommonStatus.DISABLED);
 
         // Act + Assert
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class, () -> CategoryDomainService.create("T恤", parent, 5)).getCode());
     }
 
@@ -87,7 +87,7 @@ class CategoryDomainServiceTest {
     @NullAndEmptySource
     @ValueSource(strings = {"  "})
     void createRejectsBlankName(String name) {
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class, () -> CategoryDomainService.create(name, null, null)).getCode());
     }
 
@@ -127,14 +127,14 @@ class CategoryDomainServiceTest {
         Category category = existingCategory();
 
         // Act + Assert
-        assertEquals(ErrorCode.PARAM_ERROR.getCode(),
+        assertEquals(ProductServiceErrorCode.PARAM_ERROR.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.updateBasicInfo(category, "  ", 0, CommonStatus.ENABLED)).getCode());
     }
 
     @Test
     void updateBasicInfoRejectsMissingCategory() {
-        assertEquals(ErrorCode.CATEGORY_NOT_FOUND.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_NOT_FOUND.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.updateBasicInfo(null, "x", 0, null)).getCode());
     }
@@ -146,7 +146,7 @@ class CategoryDomainServiceTest {
 
     @Test
     void noCycleRejectsMovingToDescendant() {
-        assertEquals(ErrorCode.CATEGORY_CYCLE.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_CYCLE.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.assertNoCycle(10L, 30L, nodes())).getCode());
     }
@@ -158,14 +158,14 @@ class CategoryDomainServiceTest {
 
     @Test
     void noCycleRejectsSelfAsParent() {
-        assertEquals(ErrorCode.CATEGORY_CYCLE.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_CYCLE.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.assertNoCycle(20L, 20L, nodes())).getCode());
     }
 
     @Test
     void noCycleRejectsMissingParent() {
-        assertEquals(ErrorCode.CATEGORY_NOT_FOUND.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_NOT_FOUND.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.assertNoCycle(20L, 999L, nodes())).getCode());
     }
@@ -179,7 +179,7 @@ class CategoryDomainServiceTest {
                 30L, node(30L, 20L));
 
         // Act + Assert
-        assertEquals(ErrorCode.CATEGORY_CYCLE.getCode(),
+        assertEquals(ProductServiceErrorCode.CATEGORY_CYCLE.getCode(),
                 assertThrows(BizException.class,
                         () -> CategoryDomainService.assertNoCycle(10L, 20L, loop)).getCode());
     }

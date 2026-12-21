@@ -8,16 +8,13 @@ import org.springframework.stereotype.Service;
 import java.util.Objects;
 
 /**
- * <p> @description 用户能力实现：按账号校验卖家存在、归属一致且处于启用状态。
+ * <p> @description 用户能力实现：卖家存在、accountId 归属一致且 effectiveEnabled == true。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
  **/
 @Service
 public class UserAbilityImpl implements UserAbility {
-
-    /** 卖家启用状态码。 */
-    private static final int SELLER_ENABLED = 1;
 
     private final UserProxy userProxy;
 
@@ -33,7 +30,6 @@ public class UserAbilityImpl implements UserAbility {
         SellerResponse seller = userProxy.findSellerByAccountId(accountId);
         return seller != null
                 && Objects.equals(accountId, seller.getAccountId())
-                && seller.getStatus() != null
-                && seller.getStatus() == SELLER_ENABLED;
+                && Boolean.TRUE.equals(seller.getEffectiveEnabled());
     }
 }

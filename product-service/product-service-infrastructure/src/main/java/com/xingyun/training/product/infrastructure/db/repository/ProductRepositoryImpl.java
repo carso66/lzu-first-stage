@@ -115,9 +115,6 @@ public class ProductRepositoryImpl implements ProductRepository {
                 skuPO.setCreatedAt(now);
                 skuPO.setUpdatedAt(now);
                 skuPO.setVersion(INITIAL_VERSION);
-                if (skuPO.getStatus() == null) {
-                    skuPO.setStatus(1);
-                }
                 skuMapper.insert(skuPO);
                 sku.setId(skuPO.getId());
                 sku.setProductId(po.getId());
@@ -131,11 +128,13 @@ public class ProductRepositoryImpl implements ProductRepository {
 
     @Override
     public void updateStatus(Long id, ProductStatus status) {
-        ProductPO po = new ProductPO();
-        po.setId(id);
-        po.setStatus(status == null ? null : status.name());
-        po.setUpdatedAt(System.currentTimeMillis());
-        productMapper.updateById(po);
+        if (status == null) {
+            return;
+        }
+        productMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ProductPO>()
+                .eq(ProductPO::getId, id)
+                .set(ProductPO::getStatus, status.name())
+                .set(ProductPO::getUpdatedAt, System.currentTimeMillis()));
     }
 
     /** 按商品 id 批量查询 SKU 并按 productId 分组。 */

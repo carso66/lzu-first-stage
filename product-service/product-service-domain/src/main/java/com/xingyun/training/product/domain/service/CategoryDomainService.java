@@ -1,6 +1,6 @@
 package com.xingyun.training.product.domain.service;
 
-import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.domain.constants.CategoryConstants;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
@@ -27,7 +27,7 @@ public final class CategoryDomainService {
      */
     public static Category create(String name, Category parent, Integer sort) {
         if (name == null || name.isBlank()) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "类目名不能为空");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         Category category = new Category();
         category.setName(name.trim());
@@ -47,10 +47,10 @@ public final class CategoryDomainService {
     /** 校验类目存在且处于启用状态。 */
     public static void assertEnabled(Category category) {
         if (category == null) {
-            throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
         }
         if (category.getStatus() != CommonStatus.ENABLED) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "父类目已禁用");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 
@@ -59,10 +59,10 @@ public final class CategoryDomainService {
      */
     public static void updateBasicInfo(Category category, String name, Integer sort, CommonStatus status) {
         if (category == null) {
-            throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
         }
         if (name != null && name.isBlank()) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "类目名不能为空");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         if (name != null) {
             category.setName(name.trim());
@@ -81,7 +81,7 @@ public final class CategoryDomainService {
      */
     public static void assertNoCycle(Long categoryId, Long newParentId, Map<Long, Category> categories) {
         if (categoryId == null || newParentId == null || categories == null) {
-            throw new BizException(ErrorCode.PARAM_ERROR);
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         if (Objects.equals(newParentId, CategoryConstants.ROOT_PARENT_ID)) {
             return;
@@ -90,18 +90,18 @@ public final class CategoryDomainService {
         Long currentId = newParentId;
         while (!Objects.equals(currentId, CategoryConstants.ROOT_PARENT_ID)) {
             if (Objects.equals(currentId, categoryId)) {
-                throw new BizException(ErrorCode.CATEGORY_CYCLE);
+                throw new BizException(ProductServiceErrorCode.CATEGORY_CYCLE);
             }
             if (!visited.add(currentId)) {
-                throw new BizException(ErrorCode.CATEGORY_CYCLE);
+                throw new BizException(ProductServiceErrorCode.CATEGORY_CYCLE);
             }
             Category current = categories.get(currentId);
             if (current == null) {
-                throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);
+                throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
             }
             Long parentId = current.getParentId();
             if (parentId == null) {
-                throw new BizException(ErrorCode.PARAM_ERROR);
+                throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
             }
             currentId = parentId;
         }

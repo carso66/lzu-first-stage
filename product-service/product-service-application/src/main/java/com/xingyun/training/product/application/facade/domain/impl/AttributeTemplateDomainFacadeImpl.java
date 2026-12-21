@@ -1,6 +1,8 @@
 package com.xingyun.training.product.application.facade.domain.impl;
 
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
+import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.domain.model.attribute.AttributeTemplate;
 import com.xingyun.training.product.domain.repository.AttributeTemplateRepository;
 import com.xingyun.training.product.domain.service.AttributeTemplateDomainService;
@@ -23,15 +25,19 @@ public class AttributeTemplateDomainFacadeImpl implements AttributeTemplateDomai
         this.attributeTemplateRepository = attributeTemplateRepository;
     }
 
-    /** 创建属性模板。 */
+    /** 创建属性模板：先 trim 名称再查重和保存。 */
     @Override
     public AttributeTemplate create(Long categoryId, String name, List<String> options,
                                     Boolean skuDimension, Boolean required) {
+        if (categoryId == null) {
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
+        }
+        String normalizedName = AttributeTemplateDomainService.normalizeName(name);
         AttributeTemplateDomainService.assertNameAvailable(
-                attributeTemplateRepository.existsByCategoryIdAndName(categoryId, name));
+                attributeTemplateRepository.existsByCategoryIdAndName(categoryId, normalizedName));
         AttributeTemplate template = new AttributeTemplate();
         template.setCategoryId(categoryId);
-        template.setName(name);
+        template.setName(normalizedName);
         template.setOptions(options);
         template.setSkuDimension(Boolean.TRUE.equals(skuDimension));
         template.setRequired(Boolean.TRUE.equals(required));

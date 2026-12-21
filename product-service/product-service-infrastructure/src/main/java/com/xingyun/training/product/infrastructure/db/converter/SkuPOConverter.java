@@ -1,55 +1,38 @@
 package com.xingyun.training.product.infrastructure.db.converter;
 
+import com.xingyun.training.product.domain.model.product.Price;
 import com.xingyun.training.product.domain.model.product.Sku;
+import com.xingyun.training.product.domain.model.product.Stock;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.factory.Mappers;
 
 /**
- * <p> @description SKU Domain <-> PO 转换器（静态 INSTANCE）。
- *
- * @author : 训练项目组
- * @date : 2026-12-16
- **/
-public final class SkuPOConverter {
+ * SKU Domain <-> PO 转换器（MapStruct 静态 INSTANCE，显式包装与解包值对象）。
+ */
+@Mapper(builder = @Builder(disableBuilder = true))
+public interface SkuPOConverter {
 
-    /** 静态转换器实例。 */
-    public static final SkuPOConverter INSTANCE = new SkuPOConverter();
+    SkuPOConverter INSTANCE = Mappers.getMapper(SkuPOConverter.class);
 
-    private SkuPOConverter() {
+    SkuPO toPO(Sku sku);
+
+    Sku toDomain(SkuPO po);
+
+    default Long priceToCents(Price price) {
+        return price == null ? null : price.getCents();
     }
 
-    /** 领域对象转 PO。 */
-    public SkuPO toPO(Sku sku) {
-        if (sku == null) {
-            return null;
-        }
-        SkuPO po = new SkuPO();
-        po.setId(sku.getId());
-        po.setProductId(sku.getProductId());
-        po.setSpec(sku.getSpec());
-        po.setPrice(sku.getPrice());
-        po.setStock(sku.getStock());
-        po.setStatus(sku.getStatus());
-        po.setCreatedAt(sku.getCreatedAt());
-        po.setUpdatedAt(sku.getUpdatedAt());
-        po.setVersion(sku.getVersion());
-        return po;
+    default Price centsToPrice(Long cents) {
+        return cents == null ? null : Price.of(cents);
     }
 
-    /** PO 转领域对象。 */
-    public Sku toDomain(SkuPO po) {
-        if (po == null) {
-            return null;
-        }
-        Sku sku = new Sku();
-        sku.setId(po.getId());
-        sku.setProductId(po.getProductId());
-        sku.setSpec(po.getSpec());
-        sku.setPrice(po.getPrice());
-        sku.setStock(po.getStock());
-        sku.setStatus(po.getStatus());
-        sku.setCreatedAt(po.getCreatedAt());
-        sku.setUpdatedAt(po.getUpdatedAt());
-        sku.setVersion(po.getVersion());
-        return sku;
+    default Integer stockToQuantity(Stock stock) {
+        return stock == null ? null : stock.getQuantity();
+    }
+
+    default Stock quantityToStock(Integer quantity) {
+        return quantity == null ? null : Stock.of(quantity);
     }
 }

@@ -1,20 +1,20 @@
 package com.xingyun.training.product.domain.service;
 
-import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.common.model.CommonStatus;
+import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.model.attribute.AttributeTemplate;
 import com.xingyun.training.product.domain.model.category.Category;
-import com.xingyun.training.product.domain.model.product.Price;
 import com.xingyun.training.product.domain.model.product.Product;
 import com.xingyun.training.product.domain.model.product.Sku;
-import com.xingyun.training.product.domain.model.product.Stock;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
- * <p> @description 商品领域服务：发布校验、上架复检与库存扣减数量校验。
+ * <p> @description 商品领域服务：发布校验、上架复检与库存扣减规则。
  *
  * @author : 训练项目组
  * @date : 2026-12-16
@@ -27,17 +27,34 @@ public final class ProductDomainService {
     private ProductDomainService() {
     }
 
-    /** 发布商品：校验启用类目、必填属性、至少一个 SKU，以及价格/库存合法。 */
+    /** 发布商品：校验启用类目、必填属性、名称、至少一个 SKU，以及规格/状态合法并规范化。 */
     public static void validateForPublish(Product product, Category category, List<AttributeTemplate> templates) {
+        if (product == null) {
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
         assertCategoryEnabled(category);
+        if (product.getName() == null || product.getName().isBlank()) {
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
+        product.setName(product.getName().trim());
         assertRequiredAttributes(product, templates);
         if (product.getSkus() == null || product.getSkus().isEmpty()) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "至少需要一个 SKU");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         for (Sku sku : product.getSkus()) {
-            // 值对象在构造时即校验价格为正整数、库存为非负整数
-            Price.of(sku.getPrice());
-            Stock.of(sku.getStock());
+            if (sku == null) {
+                throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+            }
+            if (sku.getSpec() == null || sku.getSpec().isBlank()) {
+                throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+            }
+            sku.setSpec(sku.getSpec().trim());
+            if (sku.getPrice() == null || sku.getStock() == null || sku.getStock().getQuantity() < 0) {
+                throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+            }
+            if (sku.getStatus() == null || (sku.getStatus() != 0 && sku.getStatus() != SKU_ENABLED)) {
+                throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+            }
         }
     }
 
@@ -46,26 +63,50 @@ public final class ProductDomainService {
         assertCategoryEnabled(category);
         assertRequiredAttributes(product, templates);
         boolean hasAvailableSku = product.getSkus() != null && product.getSkus().stream()
+                .filter(Objects::nonNull)
                 .anyMatch(sku -> sku.getStatus() != null && sku.getStatus() == SKU_ENABLED
-                        && sku.getStock() != null && sku.getStock() >= 0);
+                        && sku.getStock() != null && sku.getStock().getQuantity() >= 0);
         if (!hasAvailableSku) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "无可用 SKU，禁止上架");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 
     /** 校验库存扣减数量至少为 1。 */
     public static void validateDeductQuantity(int quantity) {
         if (quantity < 1) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "扣减数量至少为 1");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
+    }
+
+    /**
+     * 校验 SKU 可扣减：所属商品必须处于 ON（已上架），且目标 SKU 存在并启用。
+     * 商品未上架、已下架或 SKU 禁用按库存不足拒绝（4202）；SKU 不存在抛 4201。
+     */
+    public static void validateDeductible(Product product, Long skuId) {
+        if (product == null) {
+            throw new BizException(ProductServiceErrorCode.SKU_NOT_FOUND);
+        }
+        if (product.getStatus() != ProductStatus.ON) {
+            throw new BizException(ProductServiceErrorCode.STOCK_NOT_ENOUGH);
+        }
+        Sku target = product.getSkus() == null ? null : product.getSkus().stream()
+                .filter(Objects::nonNull)
+                .filter(sku -> Objects.equals(sku.getId(), skuId))
+                .findFirst().orElse(null);
+        if (target == null) {
+            throw new BizException(ProductServiceErrorCode.SKU_NOT_FOUND);
+        }
+        if (target.getStatus() == null || target.getStatus() != SKU_ENABLED) {
+            throw new BizException(ProductServiceErrorCode.STOCK_NOT_ENOUGH);
         }
     }
 
     private static void assertCategoryEnabled(Category category) {
         if (category == null) {
-            throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);
+            throw new BizException(ProductServiceErrorCode.CATEGORY_NOT_FOUND);
         }
         if (category.getStatus() != CommonStatus.ENABLED) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "类目已禁用");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }
 
@@ -78,8 +119,7 @@ public final class ProductDomainService {
             if (Boolean.TRUE.equals(template.getRequired())) {
                 String value = attributes == null ? null : attributes.get(template.getName());
                 if (value == null || value.isBlank()) {
-                    throw new BizException(ErrorCode.ATTRIBUTE_REQUIRED,
-                            "缺少必填属性：" + template.getName());
+                    throw new BizException(ProductServiceErrorCode.ATTRIBUTE_REQUIRED);
                 }
             }
         }

@@ -3,54 +3,26 @@ package com.xingyun.training.product.infrastructure.db.converter;
 import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.domain.model.category.Category;
 import com.xingyun.training.product.infrastructure.db.entity.CategoryPO;
+import org.mapstruct.Builder;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.factory.Mappers;
 
 /**
- * <p> @description 类目 Domain <-> PO 转换器（静态 INSTANCE）。
- *
- * @author : 训练项目组
- * @date : 2026-12-16
- **/
-public final class CategoryPOConverter {
+ * 类目 Domain <-> PO 转换器（MapStruct 静态 INSTANCE）。
+ */
+@Mapper(builder = @Builder(disableBuilder = true))
+public interface CategoryPOConverter {
 
-    /** 静态转换器实例。 */
-    public static final CategoryPOConverter INSTANCE = new CategoryPOConverter();
+    CategoryPOConverter INSTANCE = Mappers.getMapper(CategoryPOConverter.class);
 
-    private CategoryPOConverter() {
-    }
+    @Mapping(target = "status", source = "status.code")
+    CategoryPO toPO(Category category);
 
-    /** 领域对象转 PO。 */
-    public CategoryPO toPO(Category category) {
-        if (category == null) {
-            return null;
-        }
-        CategoryPO po = new CategoryPO();
-        po.setId(category.getId());
-        po.setParentId(category.getParentId());
-        po.setName(category.getName());
-        po.setLevel(category.getLevel());
-        po.setSort(category.getSort());
-        po.setStatus(category.getStatus() == null ? null : category.getStatus().getCode());
-        po.setCreatedAt(category.getCreatedAt());
-        po.setUpdatedAt(category.getUpdatedAt());
-        po.setVersion(category.getVersion());
-        return po;
-    }
+    @Mapping(target = "status", source = "status")
+    Category toDomain(CategoryPO po);
 
-    /** PO 转领域对象。 */
-    public Category toDomain(CategoryPO po) {
-        if (po == null) {
-            return null;
-        }
-        Category category = new Category();
-        category.setId(po.getId());
-        category.setParentId(po.getParentId());
-        category.setName(po.getName());
-        category.setLevel(po.getLevel());
-        category.setSort(po.getSort());
-        category.setStatus(po.getStatus() == null ? null : CommonStatus.from(po.getStatus()));
-        category.setCreatedAt(po.getCreatedAt());
-        category.setUpdatedAt(po.getUpdatedAt());
-        category.setVersion(po.getVersion());
-        return category;
+    default CommonStatus toStatus(Integer code) {
+        return code == null ? null : CommonStatus.from(code);
     }
 }

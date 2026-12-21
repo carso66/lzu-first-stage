@@ -1,7 +1,7 @@
 package com.xingyun.training.product.domain.model.product;
 
-import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import lombok.Value;
 
 /**
@@ -23,15 +23,7 @@ public class Price {
     /** 根据正整数分构造单价，null 或非正数拒绝。 */
     public static Price of(Long cents) {
         if (cents == null || cents <= 0L) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "价格必须为正整数（分）");
-        }
-        return new Price(cents);
-    }
-
-    /** 以已有值还原（允许 0，用于历史数据读取）。 */
-    public static Price ofAllowZero(Long cents) {
-        if (cents == null || cents < 0L) {
-            throw new BizException(ErrorCode.PARAM_ERROR, "价格不能为负");
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         return new Price(cents);
     }
