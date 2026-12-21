@@ -14,7 +14,9 @@ import java.util.Optional;
  **/
 public interface ProductRepository {
     Optional<Product> findById(Long id);
-    PageResult<Product> page(int page, int size, String keyword, ProductStatus status);
+    /** 扣减事务内读取商品状态，避免下架在状态检查和库存更新之间提交。 */
+    boolean isOnShelfForDeduction(Long id);
+    PageResult<Product> page(int page, int size, String keyword, ProductStatus status,Long categoryId);
     Product save(Product product);
     void updateStatus(Long id, ProductStatus status);
 }

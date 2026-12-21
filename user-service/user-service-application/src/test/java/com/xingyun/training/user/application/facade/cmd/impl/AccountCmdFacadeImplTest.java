@@ -3,6 +3,7 @@ package com.xingyun.training.user.application.facade.cmd.impl;
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.response.account.LoginResponse;
@@ -16,7 +17,9 @@ import com.xingyun.training.user.domain.ability.token.TokenAbility;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
+import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -66,9 +69,10 @@ class AccountCmdFacadeImplTest {
     private final PasswordAbilityProvider passwordAbilityProvider = mock(PasswordAbilityProvider.class);
     private final TokenAbilityProvider tokenAbilityProvider = mock(TokenAbilityProvider.class);
     private final SmsAbility smsAbility = mock(SmsAbility.class);
+    private final SellerDomainFacade sellerDomainFacade = mock(SellerDomainFacade.class);
 
     private final AccountCmdFacadeImpl facade = new AccountCmdFacadeImpl(
-            accountDomainFacade, passwordAbilityProvider, tokenAbilityProvider, smsAbility);
+            accountDomainFacade, passwordAbilityProvider, tokenAbilityProvider, smsAbility, sellerDomainFacade);
 
     /**
      * 构造一个启用状态的买家账号。
@@ -102,10 +106,59 @@ class AccountCmdFacadeImplTest {
         // Assert: verify（结果断言 + 交互验证）
         assertEquals("token", response.getToken());
         assertEquals(1L, response.getAccountId());
+        assertEquals(1L, response.getUserId());
         assertEquals("BUYER", response.getRole());
+        verifyNoInteractions(sellerDomainFacade);
         verify(accountDomainFacade).getByAccount("buyer01");
         verify(passwordAbility).matches("123456", "hash");
         verify(tokenAbility).issue(any(UserContext.class));
+    }
+
+    @Test
+    void shouldUseSellerIdForTokenAndLoginResponse() {
+        // 账号 10 关联卖家 3，避免两个自增主键相同时掩盖错误。
+        LoginRequest request = sellerLoginRequest();
+        Seller seller = new Seller();
+        seller.setId(3L);
+        when(sellerDomainFacade.getByAccountId(10L)).thenReturn(seller);
+        when(tokenAbilityProvider.getDefault()).thenReturn(tokenAbility);
+        when(tokenAbility.issue(any(UserContext.class))).thenReturn("token");
+
+        LoginResponse response = facade.login(request);
+
+        ArgumentCaptor<UserContext> captor = ArgumentCaptor.forClass(UserContext.class);
+        verify(tokenAbility).issue(captor.capture());
+        assertEquals(10L, captor.getValue().getAccountId());
+        assertEquals(3L, captor.getValue().getUserId());
+        assertEquals(10L, response.getAccountId());
+        assertEquals(3L, response.getUserId());
+        assertEquals("SELLER", response.getRole());
+    }
+
+    @Test
+    void shouldNotIssueTokenWhenSellerProfileIsMissing() {
+        LoginRequest request = sellerLoginRequest();
+        when(sellerDomainFacade.getByAccountId(10L))
+                .thenThrow(new BizException(UserServiceErrorCode.SELLER_NOT_FOUND));
+
+        BizException error = assertThrows(BizException.class, () -> facade.login(request));
+
+        assertEquals(UserServiceErrorCode.SELLER_NOT_FOUND.getCode(), error.getCode());
+        verifyNoInteractions(tokenAbilityProvider, tokenAbility);
+    }
+
+    private LoginRequest sellerLoginRequest() {
+        Account sellerAccount = account();
+        sellerAccount.setId(10L);
+        sellerAccount.getAccountInfo().setAccount("seller10");
+        sellerAccount.getAccountInfo().setRole(UserTypeEnum.SELLER);
+        when(accountDomainFacade.getByAccount("seller10")).thenReturn(sellerAccount);
+        when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
+        when(passwordAbility.matches("123456", "hash")).thenReturn(true);
+        LoginRequest request = new LoginRequest();
+        request.setAccount("seller10");
+        request.setPassword("123456");
+        return request;
     }
 
     @Test

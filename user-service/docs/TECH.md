@@ -127,7 +127,7 @@
 - 受保护接口先经 TokenInterceptor 验证 Token，缺失、无效或过期返回 401；Controller 校验请求参数，非法参数返回 400。
 - Facade 是统一入口，Cmd 编排写操作，Query 编排读操作，DomainFacade 衔接 Repository。
 - 正常结果统一封装 ApiResponse，手机号脱敏，不返回密码或哈希；异常响应及业务错误码见 §9。
-- 账号改密、启停只允许本人操作；当前 Token 中 userId 等于 accountId，不等于 buyerId/sellerId。
+- 账号改密、启停使用 accountId 判断是否为本人。登录响应和 Token 中的 userId 对卖家取 sellerId，对买家沿用 accountId。
 - 请求结束清理登录上下文。以下流程沿用现有分层，错误码使用现有枚举。
 
 买家/卖家注册的共同业务流程：
@@ -145,10 +145,11 @@
       → AccountCmdFacade.login
         → AccountDomainFacade.getByAccount 查询规范化后的账号
         → AccountDomainService.checkLogin 校验账号状态和密码
+        → 卖家通过 SellerDomainFacade.getByAccountId 查询卖家档案，取其主键作为 userId
         → TokenAbility.issue 签发 Token
       ← LoginResponse（token、accountId、userId、role、name）
 
-异常：账号不存在或密码错误返回 401；账号禁用返回 403。
+账号不存在或密码错误返回 401，账号禁用返回 403。卖家账号缺少对应档案时返回 404（3001），不签发 Token。
 
 ### 6.2 创建账号
 
@@ -401,7 +402,7 @@ SellerCmdFacade.update 使用 @Transactional，同步账号姓名、手机号；
 
 ### 8.2 Token
 
-- JWT HS256；claims：accountId、userId、role、name、exp。
+- JWT 的 subject 保存 accountId，其他字段包括 userId、role、name、exp。卖家需重新登录以获取含正确 sellerId 的新 Token。
 - 本地密钥在 bootstrap-local.yml 中配置。dev 从 Nacos 或部署环境传入，至少 32 字节。
 - TokenAbility 接口在 domain/ability/token；JwtTokenAbilityImpl 实现在 infrastructure-port/ability/token。
 - TokenInterceptor 拦截 `/api/**` 并校验 Authorization: Bearer；白名单：登录（`/api/accounts/login`）、短信验证码（`/api/accounts/sms-code`）、买家注册（`/api/buyers/register`）、卖家注册（`/api/sellers/register`）；健康检查、Swagger、H2 console 不在 `/api/**` 下默认放行。

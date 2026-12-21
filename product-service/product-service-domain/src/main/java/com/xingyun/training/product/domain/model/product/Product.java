@@ -18,6 +18,7 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = true)
 public class Product extends BaseEntity {
     private String name;
+    private Long sellerId;
     private Long categoryId;
     private ProductStatus status;
     private Map<String, String> attributes;
