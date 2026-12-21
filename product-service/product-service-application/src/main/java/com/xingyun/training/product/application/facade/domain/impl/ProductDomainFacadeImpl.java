@@ -2,7 +2,10 @@ package com.xingyun.training.product.application.facade.domain.impl;
 
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.domain.constants.PageConstants;
 import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.domain.aggregate.product.repository.ProductRepository;
 import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
@@ -10,8 +13,12 @@ import com.xingyun.training.product.domain.aggregate.product.root.Product;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 同一 Product 聚合的组合持久化与读取，不调用其他 DomainFacade 或远程服务。
@@ -21,8 +28,10 @@ import java.util.Objects;
  */
 @Service
 public class ProductDomainFacadeImpl implements ProductDomainFacade {
+
     /** 主表仓储，只新增/读取主表字段。 */
     private final ProductRepository productRepository;
+
     /** 同一聚合内的专用规格仓储，不是另一个 SKU 聚合。 */
     private final SkuRepository skuRepository;
 
@@ -70,6 +79,53 @@ public class ProductDomainFacadeImpl implements ProductDomainFacade {
         }
         product.setSkus(new ArrayList<>(skus));
         return product;
+    }
+
+    /**
+     * 商品列表先由数据库分页，再按本页编号一次批量读取规格。
+     * 不调用其他领域门面、不重查类目/卖家、不逐商品查询；内存循环只负责分组挂接。
+     */
+    @Override
+    public PageResult<Product> page(int page, int size, String keyword, ProductStatus status, Long categoryId) {
+        if (page < 1 || size < 1 || size > PageConstants.MAX_SIZE
+                || (categoryId != null && categoryId <= 0)) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        PageResult<Product> result = productRepository.page(page, size, keyword, status, categoryId);
+        if (result == null || result.getList() == null || result.getTotal() < 0
+                || result.getPage() != page || result.getSize() != size
+                || result.getList().size() > size || result.getTotal() < result.getList().size()) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        // total可能大于0（页码超过末页），必须保留它，不能直接捏造total=0。
+        if (result.getList().isEmpty()) {
+            return PageResult.of(new ArrayList<>(), result.getTotal(), page, size);
+        }
+        Map<Long, List<Sku>> groups = new LinkedHashMap<>();
+        for (Product product : result.getList()) {
+            if (product == null || product.getId() == null || product.getId() <= 0
+                    || groups.putIfAbsent(product.getId(), new ArrayList<>()) != null) {
+                throw new BizException(ErrorCode.INTERNAL_ERROR);
+            }
+        }
+        List<Sku> batch = skuRepository.findByProductIds(new ArrayList<>(groups.keySet()));
+        if (batch == null) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        Set<Long> skuIds = new HashSet<>();
+        for (Sku sku : batch) {
+            if (sku == null || sku.getId() == null || sku.getId() <= 0
+                    || !groups.containsKey(sku.getProductId()) || !skuIds.add(sku.getId())) {
+                // 错关联或重复规格是仓储/组装违约，不过滤后返回看似完整的分页。
+                throw new BizException(ErrorCode.INTERNAL_ERROR);
+            }
+            groups.get(sku.getProductId()).add(sku);
+        }
+        // 全部关联检查通过后再挂接，保留主表页序和每个商品的规格相对顺序。
+        for (Product product : result.getList()) {
+            product.setSkus(groups.get(product.getId()));
+        }
+        return PageResult.of(new ArrayList<>(result.getList()), result.getTotal(), page, size);
     }
 
     /** 在任何写库之前拒绝已有编号或混入旧规格的内部误调用，不替代领域业务校验。 */

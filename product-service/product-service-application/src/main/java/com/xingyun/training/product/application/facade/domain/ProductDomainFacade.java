@@ -1,5 +1,7 @@
 package com.xingyun.training.product.application.facade.domain;
 
+import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.aggregate.product.root.Product;
 
 /**
@@ -14,4 +16,7 @@ public interface ProductDomainFacade {
 
     /** 主表不存在报 4101；存在则一次读取全部 SKU 组装完整聚合。 */
     Product getById(Long id);
+
+    /** 主表分页后仅对本页商品一次批量加载全部SKU，保留total和顺序；空页不查SKU。 */
+    PageResult<Product> page(int page, int size, String keyword, ProductStatus status, Long categoryId);
 }

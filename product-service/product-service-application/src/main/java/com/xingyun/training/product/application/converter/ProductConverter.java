@@ -2,6 +2,7 @@ package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.domain.dto.SkuDTO;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
@@ -30,6 +31,12 @@ public interface ProductConverter {
 
     /** 字段形状保持原有响应，不新增归属、时间或版本的外部字段。 */
     ProductResponse toResponse(Product product);
+
+    /** 转换整页，保留total/page/size和商品页序，复用既有完整规格转换。 */
+    PageResult<ProductResponse> toResponsePage(PageResult<Product> page);
+
+    /** 不在转换时筛选、重新排序商品或规格。 */
+    List<ProductResponse> toResponses(List<Product> products);
 
     /** 商品内嵌规格使用名词 DTO，不嵌套另一个接口的 Response。 */
     SkuDTO toSkuDTO(Sku sku);

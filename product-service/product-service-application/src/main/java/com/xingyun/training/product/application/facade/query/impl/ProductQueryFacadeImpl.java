@@ -4,16 +4,23 @@ import com.xingyun.training.product.application.converter.ProductConverter;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.request.ProductPageRequest;
+import com.xingyun.training.product.common.api.ErrorCode;
+import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.domain.constants.PageConstants;
+import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.model.ProductStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * 完整详情只读编排，登录拦截仍由后续 HTTP 入口沿用现有机制，不附加卖家专属权限。
+ * 商品详情与分页只读编排，不附加卖家专属权限；HTTP登录检查由入口沿用现有机制。
  *
  * @author 训练项目组
  * @date 2026-12-21
  */
 @Service
 public class ProductQueryFacadeImpl implements ProductQueryFacade {
+
     /** 单聚合读取统一由商品领域门面负责。 */
     private final ProductDomainFacade productDomainFacade;
 
@@ -26,5 +33,34 @@ public class ProductQueryFacadeImpl implements ProductQueryFacade {
     @Override
     public ProductResponse detail(Long id) {
         return ProductConverter.INSTANCE.toResponse(productDomainFacade.getById(id));
+    }
+
+    /** 校验原始请求并解析状态，再交领域门面读取完整页；不修改调用方的请求对象。 */
+    @Override
+    public PageResult<ProductResponse> page(ProductPageRequest request) {
+        if (request == null || request.getPage() == null || request.getSize() == null
+                || request.getPage() < 1 || request.getSize() < 1 || request.getSize() > PageConstants.MAX_SIZE
+                || (request.getCategoryId() != null && request.getCategoryId() <= 0)) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        ProductStatus status = parseStatus(request.getStatus());
+        String keyword = request.getKeyword() == null ? null : request.getKeyword().trim();
+        if (keyword != null && keyword.isBlank()) {
+            keyword = null;
+        }
+        return ProductConverter.INSTANCE.toResponsePage(productDomainFacade.page(request.getPage(), request.getSize(),
+                keyword, status, request.getCategoryId()));
+    }
+
+    /** 仅null表示未筛选，未知字符串（包括空白/错误大小写）不静默忽略或猜测。 */
+    private ProductStatus parseStatus(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return ProductStatus.valueOf(value);
+        } catch (IllegalArgumentException error) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
     }
 }

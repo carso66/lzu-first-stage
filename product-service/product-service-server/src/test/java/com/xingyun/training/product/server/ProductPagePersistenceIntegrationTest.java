@@ -75,7 +75,7 @@ class ProductPagePersistenceIntegrationTest {
     /** 删除当前线程的SQL记录，避免影响其他测试类或将SQL记录器带入生产。 */
     @AfterEach
     void clearRecorder() {
-        recorder.clear();
+        recorder.stop();
     }
 
     /** 组合筛选必须同时成立，类目只精确匹配，不含子孙类目或其他类目。 */
@@ -296,22 +296,38 @@ class ProductPagePersistenceIntegrationTest {
     /** 记录实际prepare的SQL，不用Mapper调用次数冒充数据库查询次数，不记录绑定值。 */
     @Intercepts(@Signature(type = StatementHandler.class, method = "prepare", args = {Connection.class, Integer.class}))
     static class SqlRecorder implements Interceptor {
-        private final ThreadLocal<List<String>> statements = ThreadLocal.withInitial(ArrayList::new);
+        /**
+         * MP静态countMsCache可能复用另一测试上下文的MappedStatement及记录器实例。
+         * 捕获窗口按当前测试线程共享，才能将实际执行的count和主查询记入同一窗口。
+         * 不清理/修改MP缓存，不改变生产SQL，仅在测试显式clear后开启记录。
+         */
+        private static final ThreadLocal<List<String>> STATEMENTS = new ThreadLocal<>();
 
         @Override
         public Object intercept(Invocation invocation) throws Throwable {
             StatementHandler handler = (StatementHandler) invocation.getTarget();
-            statements.get().add(handler.getBoundSql().getSql().replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT));
+            List<String> active = STATEMENTS.get();
+            if (active != null) {
+                active.add(handler.getBoundSql().getSql().replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT));
+            }
             return invocation.proceed();
         }
 
         /** 只统计查询，夹具INSERT等写入不混入分页SQL证据。 */
         List<String> selects() {
-            return statements.get().stream().filter(sql -> sql.startsWith("select ")).toList();
+            List<String> active = STATEMENTS.get();
+            return active == null ? List.of()
+                    : active.stream().filter(sql -> sql.startsWith("select ")).toList();
         }
 
+        /** 开启或重置当前测试线程的捕获窗口，所有记录器实例汇入此窗口。 */
         void clear() {
-            statements.remove();
+            STATEMENTS.set(new ArrayList<>());
+        }
+
+        /** 测试结束明确移除窗口，其他测试的SQL不累积在当前线程。 */
+        void stop() {
+            STATEMENTS.remove();
         }
     }
 }
