@@ -2,7 +2,9 @@ package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.application.domain.response.product.ProductResponseVO;
 import com.xingyun.training.product.application.domain.response.product.SkuVO;
+import com.xingyun.training.product.application.domain.response.product.SkuResponseVO;
 import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.domain.dto.SkuDTO;
 import org.mapstruct.Builder;
@@ -24,4 +26,7 @@ public interface ProductVOConverter {
 
     /** 六字段完整映射，不过滤禁用或零库存规格。 */
     SkuVO toSkuVO(SkuDTO dto);
+
+    /** 内部接口八字段完整复制，保留调用方已计算的可售性，不在VO层重复业务公式。 */
+    SkuResponseVO toSkuResponseVO(SkuResponse response);
 }
