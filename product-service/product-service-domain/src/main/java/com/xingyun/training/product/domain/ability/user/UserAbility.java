@@ -9,8 +9,8 @@ package com.xingyun.training.product.domain.ability.user;
 public interface UserAbility {
 
     /**
-     * 判断账号及其关联的卖家是否均存在且启用。
-     * 查询失败由调用方按调用异常处理。
+     * 判断指定账号关联的卖家是否存在且启用，不校验账号本身的启用状态。
+     * 卖家不存在或禁用时返回 false，鉴权失败或查询失败抛出异常。
      */
     boolean isSellerEnabled(Long accountId);
 }

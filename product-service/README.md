@@ -13,7 +13,7 @@ java -jar product-service/product-service-server/target/product-service-server-1
 
 Swagger：http://localhost:8082/swagger-ui.html
 
-默认 `local` 使用内存 H2。独立 H2、Nacos 联调和 `dev` 启动见 [环境配置与启动](../tools/README.md)。
+默认 `spring.profiles.default: w2`，使用内存 H2 数据库 `mall_product` 并接入公司内网 Nacos（`10.21.221.128:8848`，namespace `220250946451`）；切换本地 Nacos（`127.0.0.1:8848`）可传 `--spring.profiles.active=nacos`，纯本地无 Nacos 启动可传 `--spring.cloud.nacos.discovery.enabled=false`。其余环境与启动方式见 [环境配置与启动](../tools/README.md)。
 
 ## 范围
 

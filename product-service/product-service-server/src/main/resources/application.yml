@@ -24,6 +24,8 @@ app:
   jwt:
     secret: training-user-service-secret-key-32bytes!!
     expire-minutes: 120
+  user-service:
+    url: ${USER_SERVICE_URL:}
 
 springdoc:
   swagger-ui:
