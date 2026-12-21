@@ -8,6 +8,7 @@ import com.xingyun.training.user.client.domain.request.account.UpdateStatusReque
 import com.xingyun.training.user.client.domain.request.seller.RegisterSellerRequest;
 import com.xingyun.training.user.client.domain.request.seller.UpdateSellerRequest;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
+import com.xingyun.training.user.client.domain.response.seller.CurrentSellerResponse;
 import com.xingyun.training.user.client.facade.SellerFacade;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.domain.response.ApiResponse;
@@ -28,6 +29,12 @@ public class SellerFacadeImpl implements SellerFacade {
     public SellerFacadeImpl(SellerCmdFacade sellerCmdFacade, SellerQueryFacade sellerQueryFacade) {
         this.sellerCmdFacade = sellerCmdFacade;
         this.sellerQueryFacade = sellerQueryFacade;
+    }
+
+    /** 只转发当前有效卖家查询并统一包装，不在这里重复身份校验或访问仓储。 */
+    @Override
+    public ApiResponse<CurrentSellerResponse> current() {
+        return ResponseUtil.success(sellerQueryFacade.current());
     }
 
     /** 注册。 */

@@ -19,6 +19,11 @@ spring:
         enabled: false
 
 app:
+  # 留空时按 user-service 注册名发现；本地可设置 http://127.0.0.1:8081 直连真实用户域。
+  user-service:
+    url: ${USER_SERVICE_URL:}
+    connect-timeout-ms: ${USER_SERVICE_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${USER_SERVICE_READ_TIMEOUT_MS:3000}
   jwt:
     secret: training-user-service-secret-key-32bytes!!
     expire-minutes: 120

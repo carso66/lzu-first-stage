@@ -1,6 +1,5 @@
 package com.xingyun.training.user.application.facade.domain.impl;
 
-import com.xingyun.training.user.client.domain.response.account.AccountResponse;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
@@ -121,6 +120,43 @@ class SellerDomainFacadeImplTest {
         // Assert
         assertEquals(0L, result.getTotal());
         assertEquals(List.of(), result.getList());
+        verifyNoInteractions(accountRepository);
+    }
+
+
+    /* 卖家资料为空时，方法正常返回，并且不查账号仓储 */
+    @Test
+    void pageSkipsLookupWhenAccountInfoIsNull() {
+        // Arrange
+        Seller seller = new Seller();
+        seller.setAccountInfo(null);
+
+        when(sellerRepository.page(1, 10, null, null))
+                .thenReturn(PageResult.of(List.of(seller), 1L, 1, 10));
+
+        // Act
+        PageResult<Seller> result = facade.page(1, 10, null, null);
+
+        // Assert
+        assertSame(seller, result.getList().get(0));
+        verifyNoInteractions(accountRepository);
+    }
+
+    /* 没有有效编号时，就不应该调用账号仓储 */
+    @Test
+    void pageSkipLookupWhenAccountIdIsNull() {
+        // Arrange
+        Seller seller = new Seller();
+        seller.getAccountInfo().setAccountId(null);
+
+        when(sellerRepository.page(1, 10, null, null))
+                .thenReturn(PageResult.of(List.of(seller), 1L, 1, 10));
+
+        // Act
+        PageResult<Seller> result = facade.page(1, 10, null, null);
+
+        // Assert
+        assertSame(seller, result.getList().get(0));
         verifyNoInteractions(accountRepository);
     }
 

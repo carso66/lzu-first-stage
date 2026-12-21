@@ -4,6 +4,7 @@ import com.xingyun.training.product.client.request.AttributeTemplateCreateReques
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
@@ -12,6 +13,7 @@ import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
 import com.xingyun.training.product.common.api.PageResult;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.cloud.openfeign.SpringQueryMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -53,12 +55,9 @@ public interface ProductFacade {
     @GetMapping("/api/products/{id}")
     ApiResponse<ProductResponse> detail(@PathVariable("id") Long id);
 
+    /** GET 查询对象编码为 URL 参数，包含类目筛选，不作为请求体发送。 */
     @GetMapping("/api/products/page")
-    ApiResponse<PageResult<ProductResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status);
+    ApiResponse<PageResult<ProductResponse>> page(@SpringQueryMap ProductPageRequest request);
 
     @PutMapping("/api/products/{id}/on")
     ApiResponse<Void> onShelf(@PathVariable("id") Long id);

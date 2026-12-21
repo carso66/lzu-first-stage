@@ -1,9 +1,14 @@
 package com.xingyun.training.user.application.converter;
 
 import com.xingyun.training.user.application.domain.response.seller.SellerResponseVO;
+import com.xingyun.training.user.application.domain.response.seller.CurrentSellerResponseVO;
+import com.xingyun.training.user.client.domain.response.seller.CurrentSellerResponse;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
+import org.mapstruct.BeanMapping;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.ReportingPolicy;
 import org.mapstruct.factory.Mappers;
 
 /**
@@ -20,4 +25,10 @@ public interface SellerVOConverter {
 
     /** 将卖家响应 DTO 转换为卖家响应 VO。 */
     SellerResponseVO toVO(SellerResponse response);
+
+    /** 当前有效卖家只转换两个身份编号，与普通详情 VO 保持隔离。 */
+    @BeanMapping(unmappedTargetPolicy = ReportingPolicy.ERROR)
+    @Mapping(target = "accountId", source = "accountId")
+    @Mapping(target = "sellerId", source = "sellerId")
+    CurrentSellerResponseVO toCurrentVO(CurrentSellerResponse response);
 }

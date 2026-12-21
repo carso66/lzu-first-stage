@@ -10,8 +10,19 @@ import lombok.Data;
  **/
 @Data
 public abstract class BaseEntity {
+
+    /** 主键 */
     private Long id;
+
+    /** 创建时间（毫秒）*/
     private Long createdAt;
+
+    /** 更新时间（毫秒） */
     private Long updatedAt;
+
+    /** 版本号 */
     private Integer version;
+
+    /** 初始版本号 */
+    public static final int INITIAL_VERSION = 0;
 }

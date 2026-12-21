@@ -121,10 +121,10 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
 
         // 从卖家列表中提取账号编号
         List<Long> accountIds = sellers.stream()
-                .map(Seller::getAccountInfo)  // 从每个卖家中取出  1.
-//                .filter(Objects::nonNull)  // 排除空的资料对象   2.
+                .map(Seller::getAccountInfo)  // 从每个卖家中取出  1.等价语法 .map(seller -> seller.getAccountInfo())
+                .filter(Objects::nonNull)  // 排除空的资料对象（防止空对象调用方法）   2.
                 .map(AccountInfo::getAccountId)  // 从账号资料中取出 accountId
-                .filter(Objects::nonNull)// 排除空的编号
+                .filter(Objects::nonNull)// 排除空的编号（防止空编号传给仓储层）
                 .distinct() // 去掉重复编号
                 .toList();  // 执行处理并把结果收成列表
 
@@ -134,15 +134,15 @@ public class SellerDomainFacadeImpl implements SellerDomainFacade {
         }
 
         // 批量查询账号，并把结果整理成 Map
-        Map<Long, AccountInfo> accountInfoMap = accountRepository.findByIds(accountIds).stream()// 取回账号
+        Map<Long, AccountInfo> accountInfoMap = accountRepository.findByIds(accountIds).stream()    // 取回账号
                 .filter(account -> account != null && account.getAccountInfo() != null)
                 .filter(account -> account.getId() != null
                         || account.getAccountInfo().getAccountId() != null)  // 过滤不完整的数据
-                .collect(Collectors.toMap(
+                .collect(Collectors.toMap(   // Collectors.toMap(keyMapper, valueMapper, mergeFunction) mergeFunction 冲突合并函数
                         account -> account.getId() != null
                                 ? account.getId() : account.getAccountInfo().getAccountId(),
                         Account::getAccountInfo,
-                        (left, right) -> left)); // 3.
+                        (left, right) -> left)); // 3.先到先得，保留先放入的
 
         // 把账号资料填回卖家
         for (Seller seller : sellers) {

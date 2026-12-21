@@ -10,6 +10,8 @@ public final class UserApiConstants {
 
     /** API 路径通配符（拦截器拦截范围） */
     public static final String API_PATH_PATTERN = "/api/**";
+    /** 内部业务接口同样校验登录 Token，不因路径包含 internal 就默认可信。 */
+    public static final String INTERNAL_PATH_PATTERN = "/internal/**";
     /** 账号基础路径 */
     public static final String ACCOUNT_BASE = "/api/accounts";
     /** 买家基础路径 */
@@ -80,6 +82,8 @@ public final class UserApiConstants {
     public static final String SELLER_PAGE = SELLER_BASE + "/page";
     /** 卖家状态 */
     public static final String SELLER_STATUS = SELLER_BASE + "/{sellerId}/status";
+    /** 当前有效卖家身份，HTTP 入口纳入内部业务接口的 Token 鉴权。 */
+    public static final String SELLER_CURRENT = "/internal/sellers/current";
 
     private UserApiConstants() {
     }

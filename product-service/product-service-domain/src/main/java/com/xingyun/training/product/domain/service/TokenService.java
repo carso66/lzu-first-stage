@@ -8,7 +8,7 @@ import com.xingyun.training.product.common.model.LoginUser;
  * @author : 训练项目组
  * @date : 2026-11-28
  **/
-public interface TokenService {
+public interface TokenService {  // 已有的 Token 能力接口
     String issue(LoginUser loginUser);
     LoginUser parse(String token);
 }

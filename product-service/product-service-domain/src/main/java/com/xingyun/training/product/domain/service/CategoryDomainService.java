@@ -6,13 +6,18 @@ import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import com.xingyun.training.product.common.model.CommonStatus;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * <p> @description 类目领域服务：创建与状态校验
+ * <p> @description 类目领域服务：创建、修改、防环与移动层级计算
  *
  * @author : 令小刚
  * @date : 2026-12-15
@@ -29,7 +34,7 @@ public final class CategoryDomainService {  // final 这个类不准备其其他
         }
 
         Category category = new Category();
-        category.setName(name.trim());  // 去掉名称收尾空格，设置名称，返回对象
+        category.setName(name.trim());  // 去掉名称首位空格，设置名称，返回对象
 
         if (parent == null) {  // 本次创建顶级类目
             category.setParentId(CategoryConstants.ROOT_PARENT_ID);
@@ -111,5 +116,83 @@ public final class CategoryDomainService {  // final 这个类不准备其其他
             }
             currentId = parentId;
         }
+    }
+
+    /**
+     * 计算移动后的层级计划，不修改传入的任何类目，也不访问数据库。
+     *
+     * <p>调用方一次性读取类目，以真实类目编号为 key 组成完整快照。
+     * 本方法以原树层级一致为前提，不承担修复历史脏数据的职责。
+     * 请求中未传 parentId 的“不修改”语义由应用层处理，不传入本方法。
+     *
+     * @param categoryId 要移动的类目编号，必须为正数
+     * @param newParentId 新父编号，0 表示移到顶级，非 0 父类目必须启用
+     * @param categories 按编号索引的完整类目快照
+     * @return 目标及全部子孙的“编号 → 新层级”；不包含其他分支，结果只读
+     */
+    public static Map<Long, Integer> calculateLevelsAfterMove(
+            Long categoryId, Long newParentId, Map<Long, Category> categories) {
+
+        // 边界检查
+        if (categoryId == null || categoryId <= 0
+                || newParentId == null || newParentId < CategoryConstants.ROOT_PARENT_ID
+                || categories == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+
+        Category target = categories.get(categoryId);
+        if (target == null) {
+            throw new BizException(ErrorCode.CATEGORY_NOT_FOUND);  // 抛类目不存在异常
+        }
+
+        // 复用已有防环规则：只沿内存父链检查，不在循环内查询数据库。
+        assertNoCycle(categoryId, newParentId, categories);
+        int newLevel = CategoryConstants.ROOT_LEVEL;
+        if (!Objects.equals(newParentId, CategoryConstants.ROOT_PARENT_ID)) {
+            Category parent = categories.get(newParentId);
+            assertEnabled(parent);
+            newLevel = shiftedLevel(parent.getLevel(), 1L);
+        }
+
+        // 使用 long 计算差值和加法，避免 Integer 溢出后悄悄出现负层级。
+        long delta = (long) newLevel - shiftedLevel(target.getLevel(), 0L);
+
+        // 先建立父编号到子节点的索引，避免每处理一个节点都重新扫描全表。
+        Map<Long, List<Category>> childrenByParent = new HashMap<>();
+        for (Category category : categories.values()) {
+            if (category == null) {
+                throw new BizException(ErrorCode.PARAM_ERROR);
+            }
+            childrenByParent.computeIfAbsent(category.getParentId(), key -> new ArrayList<>())
+                    .add(category);
+        }
+
+        Map<Long, Integer> levels = new HashMap<>();
+        Deque<Category> pending = new ArrayDeque<>();
+        pending.addLast(target);
+        while (!pending.isEmpty()) {
+            Category current = pending.removeFirst();
+            if (levels.containsKey(current.getId())) {
+                // 即使旧子树异常成环，也不能在遍历时无限循环。
+                throw new BizException(ErrorCode.CATEGORY_CYCLE);
+            }
+            levels.put(current.getId(), shiftedLevel(current.getLevel(), delta));
+            pending.addAll(childrenByParent.getOrDefault(current.getId(), List.of()));
+        }
+
+        // 这里只返回计算结果：父编号和层级的真正写入留给后续应用层事务。
+        return Map.copyOf(levels);
+    }
+
+    /** 校验原层级与偏移结果，统一拒绝空值、非正数及 int 越界。 */
+    private static int shiftedLevel(Integer level, long delta) {
+        if (level == null || level < CategoryConstants.ROOT_LEVEL) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        long result = level + delta;
+        if (result < CategoryConstants.ROOT_LEVEL || result > Integer.MAX_VALUE) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        return (int) result;
     }
 }
