@@ -2,6 +2,7 @@ package com.xingyun.training.product.domain.aggregate.product.repository;
 
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -12,6 +13,12 @@ import java.util.Optional;
  **/
 public interface SkuRepository {
     Optional<Sku> findById(Long id);
+
+    List<Sku> listByProductId(Long productId);
+
+    List<Sku> listByProductIds(List<Long> productIds);
+
     Sku save(Sku sku);
+
     boolean deductStock(Long skuId, int quantity);
 }

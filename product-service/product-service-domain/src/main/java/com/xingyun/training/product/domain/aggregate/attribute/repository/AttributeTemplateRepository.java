@@ -14,5 +14,6 @@ import java.util.Optional;
 public interface AttributeTemplateRepository {
     Optional<AttributeTemplate> findById(Long id);
     List<AttributeTemplate> listByCategoryId(Long categoryId);
+    boolean existsByName(Long categoryId, String name, Long excludeId);
     AttributeTemplate save(AttributeTemplate template);
 }

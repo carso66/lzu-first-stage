@@ -29,8 +29,17 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicate(DuplicateKeyException e) {
+        log.warn("duplicate key, 唯一键冲突", e);
+        String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+        if (msg.contains("uk_category_parent_name")) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(ApiResponse.error(ProductServiceErrorCode.CATEGORY_NAME_EXISTS.getCode(),
+                            ProductServiceErrorCode.CATEGORY_NAME_EXISTS.getMessage()));
+        }
+        // 其余唯一键冲突（含 uk_attribute_category_name 同类目属性名重复）→ 409
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(ProductServiceErrorCode.CONFLICT.getCode(), "数据已存在"));
+                .body(ApiResponse.error(ProductServiceErrorCode.CONFLICT.getCode(),
+                        ProductServiceErrorCode.CONFLICT.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

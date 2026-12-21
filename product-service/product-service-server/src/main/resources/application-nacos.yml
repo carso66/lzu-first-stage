@@ -3,4 +3,9 @@ spring:
     nacos:
       discovery:
         enabled: true
-        server-addr: 127.0.0.1:8848
+        server-addr: ${NACOS_SERVER_ADDR:nacos.lanzhou-test-mid.svc.cluster.local:8848}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        namespace: 320240901181
+        group: LZU_LOCAL
+        ip: 127.0.0.1
