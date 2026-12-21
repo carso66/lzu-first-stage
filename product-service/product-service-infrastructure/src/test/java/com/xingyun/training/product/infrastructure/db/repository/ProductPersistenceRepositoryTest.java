@@ -203,8 +203,8 @@ class ProductPersistenceRepositoryTest {
     @Test
     void rejectsInvalidTechnicalArguments() {
         // Arrange / Act / Assert
-        assertCode(ErrorCode.PARAM_ERROR, () -> products.page(0, 10, null, null));
-        assertCode(ErrorCode.PARAM_ERROR, () -> products.page(1, 0, null, null));
+        assertCode(ErrorCode.PARAM_ERROR, () -> products.page(0, 10, null, null, null));
+        assertCode(ErrorCode.PARAM_ERROR, () -> products.page(1, 0, null, null, null));
         assertCode(ErrorCode.PARAM_ERROR, () -> skus.deductStock(1L, 0));
         assertCode(ErrorCode.PARAM_ERROR, () -> skus.deductStock(1L, -1));
         assertCode(ErrorCode.PARAM_ERROR, () -> products.updateStatus(1L, null));

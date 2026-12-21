@@ -98,7 +98,7 @@ class ProductPersistenceIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM sku", Integer.class));
         assertNull(product.getSkus().get(0).getProductId());
         assertEquals(200L, jdbc.queryForObject("SELECT seller_id FROM product WHERE id=?", Long.class, saved.getId()));
-        assertEquals(attributes, products.page(1, 10, null, null).getList().get(0).getAttributes());
+        assertEquals(attributes, products.page(1, 10, null, null, null).getList().get(0).getAttributes());
     }
 
     /** 保存多条 SKU 并交错其他商品，验证精确 productId、全部状态和稳定顺序。 */
@@ -129,7 +129,7 @@ class ProductPersistenceIntegrationTest {
     @Test
     void returnsEmptyOptionalListsAndPages() {
         // Arrange / Act
-        PageResult<Product> page = products.page(1, 10, null, null);
+        PageResult<Product> page = products.page(1, 10, null, null, null);
         // Assert
         assertTrue(products.findById(Long.MAX_VALUE).isEmpty());
         assertTrue(skus.findById(Long.MAX_VALUE).isEmpty());
@@ -150,10 +150,10 @@ class ProductPersistenceIntegrationTest {
         saveProduct("数码产品");
         products.updateStatus(second.getId(), ProductStatus.ON);
         // Act
-        PageResult<Product> firstPage = products.page(1, 2, " 棉上衣 ", null);
-        PageResult<Product> secondPage = products.page(2, 2, "棉上衣", null);
-        PageResult<Product> beyond = products.page(3, 2, "棉上衣", null);
-        PageResult<Product> filtered = products.page(1, 10, "棉上衣", ProductStatus.ON);
+        PageResult<Product> firstPage = products.page(1, 2, " 棉上衣 ", null, null);
+        PageResult<Product> secondPage = products.page(2, 2, "棉上衣", null, null);
+        PageResult<Product> beyond = products.page(3, 2, "棉上衣", null, null);
+        PageResult<Product> filtered = products.page(1, 10, "棉上衣", ProductStatus.ON, null);
         // Assert
         assertEquals(List.of(third.getId(), second.getId()), ids(firstPage));
         assertEquals(List.of(first.getId()), ids(secondPage));
@@ -165,8 +165,8 @@ class ProductPersistenceIntegrationTest {
         assertEquals(3, beyond.getTotal());
         assertEquals(List.of(second.getId()), ids(filtered));
         assertEquals(1, filtered.getTotal());
-        assertEquals(4, products.page(1, 10, "  ", null).getTotal());
-        assertEquals(0, products.page(1, 10, "' OR 1=1 --", null).getTotal());
+        assertEquals(4, products.page(1, 10, "  ", null, null).getTotal());
+        assertEquals(0, products.page(1, 10, "' OR 1=1 --", null, null).getTotal());
     }
 
     /** 状态更新只改指定列，不覆盖卖家、名称、属性、版本或规格库存。 */
@@ -202,7 +202,7 @@ class ProductPersistenceIntegrationTest {
         jdbc.update("UPDATE product SET attributes=NULL WHERE id=?", product.getId());
         // Act
         Product loaded = products.findById(product.getId()).orElseThrow();
-        PageResult<Product> page = products.page(1, 10, null, null);
+        PageResult<Product> page = products.page(1, 10, null, null, null);
         // Assert
         assertTrue(loaded.getAttributes().isEmpty());
         assertTrue(page.getList().get(0).getAttributes().isEmpty());
@@ -218,7 +218,7 @@ class ProductPersistenceIntegrationTest {
         jdbc.update("UPDATE product SET attributes=? WHERE id=?", json, product.getId());
         // Act / Assert
         assertCode(ErrorCode.INTERNAL_ERROR, () -> products.findById(product.getId()));
-        assertCode(ErrorCode.INTERNAL_ERROR, () -> products.page(1, 10, null, null));
+        assertCode(ErrorCode.INTERNAL_ERROR, () -> products.page(1, 10, null, null, null));
     }
 
     /** 持久化状态不允许宽松补默认或大小写转换。 */

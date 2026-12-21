@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Configuration;
 public class MybatisPlusConfig {
     /**
      * 启用数据库真实分页和 count 查询；保留超出末页返回空列表的默认行为。
-     * 按连接识别 H2/MySQL 方言，不在此擅自设定尚未确认的业务页大小上限。
+     * 按连接识别 H2/MySQL 方言；1～100的页大小由用例/仓储显式校验，不由插件静默截断。
      */
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {

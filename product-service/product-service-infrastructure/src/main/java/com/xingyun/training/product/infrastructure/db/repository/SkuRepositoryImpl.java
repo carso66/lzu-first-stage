@@ -13,7 +13,10 @@ import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -46,6 +49,32 @@ public class SkuRepositoryImpl implements SkuRepository {
         }
         LambdaQueryWrapper<SkuPO> query = new LambdaQueryWrapper<>();
         query.eq(SkuPO::getProductId, productId).orderByAsc(SkuPO::getId);
+        return skuMapper.selectList(query).stream().map(SkuPOConverter.INSTANCE::toDomain).toList();
+    }
+
+    /**
+     * 本页商品的规格用一条IN查询读取，不在Java里循环逐商品查库。
+     * 先完整检查成员，避免非法编号被过滤后返回看似完整的部分结果。
+     */
+    @Override
+    public List<Sku> findByProductIds(Collection<Long> productIds) {
+        if (productIds == null) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Long id : productIds) {
+            if (id == null || id <= 0) {
+                throw new BizException(ErrorCode.PARAM_ERROR);
+            }
+            ids.add(id);
+        }
+        // 不能对空集合省略IN条件后查询，否则会把全表规格都读出来。
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        LambdaQueryWrapper<SkuPO> query = new LambdaQueryWrapper<>();
+        query.in(SkuPO::getProductId, ids)
+                .orderByAsc(SkuPO::getProductId, SkuPO::getId);
         return skuMapper.selectList(query).stream().map(SkuPOConverter.INSTANCE::toDomain).toList();
     }
 

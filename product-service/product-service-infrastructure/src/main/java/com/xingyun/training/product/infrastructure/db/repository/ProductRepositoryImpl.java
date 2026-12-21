@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.api.PageResult;
+import com.xingyun.training.product.common.domain.constants.PageConstants;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.ProductStatus;
 import com.xingyun.training.product.domain.aggregate.product.repository.ProductRepository;
@@ -40,12 +41,13 @@ public class ProductRepositoryImpl implements ProductRepository {
     }
 
     /**
-     * 落实现有分页端口：数据库分页、名称关键词和状态筛选、编号倒序。
-     * 类目筛选、批量 SKU 组装及入口页大小上限在分页用例批次完善，不在此查关联表。
+     * 数据库分页、关键词/状态/直接类目组合筛选、编号倒序，不查关联表。
+     * 上限显式校验而非依赖分页插件截断；不存在的正类目编号自然无匹配。
      */
     @Override
-    public PageResult<Product> page(int page, int size, String keyword, ProductStatus status) {
-        if (page < 1 || size < 1) {
+    public PageResult<Product> page(int page, int size, String keyword, ProductStatus status, Long categoryId) {
+        if (page < 1 || size < 1 || size > PageConstants.MAX_SIZE
+                || (categoryId != null && categoryId <= 0)) {
             throw new BizException(ErrorCode.PARAM_ERROR);
         }
         String normalizedKeyword = keyword == null ? null : keyword.trim();
@@ -53,6 +55,7 @@ public class ProductRepositoryImpl implements ProductRepository {
         query.like(normalizedKeyword != null && !normalizedKeyword.isBlank(),
                         ProductPO::getName, normalizedKeyword)
                 .eq(status != null, ProductPO::getStatus, status == null ? null : status.name())
+                .eq(categoryId != null, ProductPO::getCategoryId, categoryId)
                 .orderByDesc(ProductPO::getId);
         Page<ProductPO> result = productMapper.selectPage(new Page<>(page, size), query);
         List<Product> products = result.getRecords().stream().map(ProductPOConverter.INSTANCE::toDomain).toList();
