@@ -1,11 +1,13 @@
 package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductPageRequestVO;
 import com.xingyun.training.product.application.domain.request.product.SkuRequestVO;
 import com.xingyun.training.product.application.domain.response.product.ProductResponseVO;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.domain.dto.SkuDTO;
+import com.xingyun.training.product.common.api.PageResult;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -17,6 +19,54 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 执行真实编译生成的 MapStruct，验证字段、默认值边界及跨层可变对象隔离。 */
 class ProductHttpConverterTest {
+    /** 分页输入独立复制五字段，规范化与未知状态处理仍由 Query 决定。 */
+    @Test
+    void copiesPageInputWithoutChangingDefaultsOrRawFilters() {
+        ProductPageRequestVO vo = new ProductPageRequestVO();
+        var defaults = ProductRequestConverter.INSTANCE.toPageRequest(vo);
+        assertEquals(1, defaults.getPage());
+        assertEquals(10, defaults.getSize());
+        vo.setPage(2);
+        vo.setSize(100);
+        vo.setKeyword(" 纯棉 ");
+        vo.setStatus("ON");
+        vo.setCategoryId(Long.MAX_VALUE);
+        var result = ProductRequestConverter.INSTANCE.toPageRequest(vo);
+        assertEquals(2, result.getPage());
+        assertEquals(100, result.getSize());
+        assertEquals(" 纯棉 ", result.getKeyword());
+        assertEquals("ON", result.getStatus());
+        assertEquals(Long.MAX_VALUE, result.getCategoryId());
+        vo.setPage(null);
+        assertNull(ProductRequestConverter.INSTANCE.toPageRequest(vo).getPage());
+        assertEquals(2, result.getPage());
+        assertNull(ProductRequestConverter.INSTANCE.toPageRequest(null));
+    }
+
+    /** 真实生成代码保留页外总数并深拷贝商品/规格，不能只复制最外层 List。 */
+    @Test
+    void copiesPageMetadataAndNestedVosWithoutSharingReferences() {
+        ProductResponse source = response();
+        var page = PageResult.of(new ArrayList<>(List.of(source)), 35, 2, 10);
+        var result = ProductVOConverter.INSTANCE.toVOPage(page);
+        assertEquals(35, result.getTotal());
+        assertEquals(2, result.getPage());
+        assertEquals(10, result.getSize());
+        assertNotSame(page.getList(), result.getList());
+        assertEquals(20L, result.getList().getFirst().getId());
+        source.getSkus().getFirst().setStock(9);
+        source.getAttributes().clear();
+        page.getList().clear();
+        assertEquals(1, result.getList().size());
+        assertEquals(0, result.getList().getFirst().getSkus().getFirst().getStock());
+        assertEquals("红", result.getList().getFirst().getAttributes().get("颜色"));
+        var empty = ProductVOConverter.INSTANCE.toVOPage(PageResult.of(List.of(), 35, 9, 10));
+        assertTrue(empty.getList().isEmpty());
+        assertEquals(35, empty.getTotal());
+        assertEquals(9, empty.getPage());
+        assertNull(ProductVOConverter.INSTANCE.toVOPage(null));
+    }
+
     /** HTTP 输入保留原始名称、精确整数和未传状态，不提前执行领域规则。 */
     @Test
     void copiesAllRequestFieldsWithoutNormalizingOrSharingReferences() {

@@ -2,6 +2,7 @@ package com.xingyun.training.product.application.facade;
 
 import com.xingyun.training.product.application.controller.ProductController;
 import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductPageRequestVO;
 import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
@@ -10,8 +11,10 @@ import com.xingyun.training.product.application.facade.query.CategoryQueryFacade
 import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
+import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.api.ErrorCode;
 import com.xingyun.training.product.common.exception.BizException;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -41,6 +46,44 @@ class ProductHttpForwardingTest {
     void setUp() {
         facade = new ProductFacadeImpl(categoryCmd, categoryQuery, templateCmd, templateQuery,
                 productCmd, productQuery);
+    }
+
+    /** 分页只委托已审阅 Query，错误直接向外传播，不转换为空页。 */
+    @Test
+    void facadeForwardsPageAndPropagatesFailure() {
+        ProductPageRequest request = new ProductPageRequest();
+        var page = PageResult.<ProductResponse>of(List.of(), 35, 9, 10);
+        when(productQuery.page(request)).thenReturn(page);
+        var result = facade.page(request);
+        assertEquals(0, result.getCode());
+        assertSame(page, result.getData());
+        BizException failure = new BizException(ErrorCode.PARAM_ERROR);
+        when(productQuery.page(request)).thenThrow(failure);
+        assertSame(failure, assertThrows(BizException.class, () -> facade.page(request)));
+        verifyNoInteractions(productCmd, categoryCmd, categoryQuery, templateCmd, templateQuery);
+    }
+
+    /** HTTP 转换保留信封、空页总数和类目条件，不把客户端分页对象直接返回。 */
+    @Test
+    void controllerConvertsPageAndPreservesEnvelope() {
+        ProductPageRequestVO vo = new ProductPageRequestVO();
+        vo.setPage(9);
+        vo.setCategoryId(999L);
+        vo.setKeyword(" 关键词 ");
+        when(remoteFacade.page(any())).thenReturn(new ApiResponse<>(123, "分页消息",
+                PageResult.of(List.of(), 35, 9, 10)));
+        var result = new ProductController(remoteFacade).page(vo);
+        assertEquals(123, result.getCode());
+        assertEquals("分页消息", result.getMessage());
+        assertEquals(35, result.getData().getTotal());
+        assertEquals(9, result.getData().getPage());
+        assertTrue(result.getData().getList().isEmpty());
+        ArgumentCaptor<ProductPageRequest> captor = ArgumentCaptor.forClass(ProductPageRequest.class);
+        verify(remoteFacade).page(captor.capture());
+        assertEquals(999L, captor.getValue().getCategoryId());
+        assertEquals(" 关键词 ", captor.getValue().getKeyword());
+        when(remoteFacade.page(any())).thenReturn(new ApiResponse<>(456, "无数据", null));
+        assertNull(new ProductController(remoteFacade).page(vo).getData());
     }
 
     /** 不重新构造业务请求，不访问其他聚合用例。 */

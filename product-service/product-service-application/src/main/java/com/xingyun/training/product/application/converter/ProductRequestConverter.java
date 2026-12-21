@@ -1,8 +1,10 @@
 package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductPageRequestVO;
 import com.xingyun.training.product.application.domain.request.product.SkuRequestVO;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
@@ -17,6 +19,9 @@ public interface ProductRequestConverter {
 
     /** 独立复制属性 Map、规格 List 及每个内嵌规格。 */
     ProductCreateRequest toRequest(ProductCreateRequestVO vo);
+
+    /** 五个查询字段完整复制，HTTP VO 不直接进入应用查询契约。 */
+    ProductPageRequest toPageRequest(ProductPageRequestVO vo);
 
     /** 保留 null 状态供领域处理，价格不经过浮点类型。 */
     SkuRequest toSkuRequest(SkuRequestVO vo);

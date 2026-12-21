@@ -5,6 +5,7 @@ import com.xingyun.training.product.client.request.AttributeTemplateCreateReques
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
+import com.xingyun.training.product.client.request.ProductPageRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
@@ -21,7 +22,6 @@ import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.stereotype.Service;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 
@@ -54,7 +54,7 @@ public class ProductFacadeImpl implements ProductFacade {
     /** 商品写用例统一承担权限、真实卖家校验和聚合事务。 */
     private final ProductCmdFacade productCmdFacade;
 
-    /** 商品只读用例返回包含全部规格的完整详情。 */
+    /** 商品只读用例返回包含全部规格的详情或分页。 */
     private final ProductQueryFacade productQueryFacade;
 
     /** 通过构造方法注入各聚合的读写用例，门面只负责薄转发。 */
@@ -127,13 +127,10 @@ public class ProductFacadeImpl implements ProductFacade {
         return ApiResponse.success(productQueryFacade.detail(id));
     }
 
+    /** 分页复用已审阅 Query，门面不再解析筛选条件或访问数据库。 */
     @Override
-    public ApiResponse<PageResult<ProductResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "keyword", required = false) String keyword,
-            @RequestParam(name = "status", required = false) String status) {
-        throw new UnsupportedOperationException(TODO + " - 商品分页");
+    public ApiResponse<PageResult<ProductResponse>> page(ProductPageRequest request) {
+        return ApiResponse.success(productQueryFacade.page(request));
     }
 
     @Override

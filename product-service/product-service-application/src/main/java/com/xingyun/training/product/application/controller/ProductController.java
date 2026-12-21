@@ -3,16 +3,20 @@ package com.xingyun.training.product.application.controller;
 import com.xingyun.training.product.application.converter.ProductRequestConverter;
 import com.xingyun.training.product.application.converter.ProductVOConverter;
 import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
+import com.xingyun.training.product.application.domain.request.product.ProductPageRequestVO;
 import com.xingyun.training.product.application.domain.response.product.ProductResponseVO;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.response.ProductResponse;
 import com.xingyun.training.product.common.api.ApiResponse;
+import com.xingyun.training.product.common.api.PageResult;
 import com.xingyun.training.product.common.domain.constants.ProductApiConstants;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,7 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 商品 HTTP 入口只负责路由、参数校验和 VO 转换，业务统一交给客户端门面。 */
-@Tag(name = "商品接口", description = "商品发布与完整详情查询")
+@Tag(name = "商品接口", description = "商品发布、完整详情与分页查询")
 @RestController
 @RequestMapping(ProductApiConstants.PRODUCT_BASE)
 public class ProductController {
@@ -55,5 +59,20 @@ public class ProductController {
         ApiResponse<ProductResponse> response = productFacade.detail(id);
         return new ApiResponse<>(response.getCode(), response.getMessage(),
                 ProductVOConverter.INSTANCE.toVO(response.getData()));
+    }
+
+    /** 独立查询 VO 绑定 URL 参数，分页组装与状态解析仍交给既有只读用例。 */
+    @Operation(summary = "分页查询商品", description = "需Bearer Token，买家和卖家均可查询。"
+            + "默认page=1、size=10，size最多100，非法参数返回400且不自动纠正。"
+            + "可按名称、精确状态及直接类目组合筛选，按商品id降序；不展开子类目。"
+            + "返回全部SKU，含禁用和零库存项；不存在的正类目返回空页，末页之外保留total。"
+            + "只读路径不重新校验卖家发布资格，不调用用户服务。")
+    @GetMapping(ProductApiConstants.PRODUCT_PAGE_PATH)
+    public ApiResponse<PageResult<ProductResponseVO>> page(
+            @Valid @ParameterObject @ModelAttribute ProductPageRequestVO vo) {
+        ApiResponse<PageResult<ProductResponse>> response = productFacade.page(
+                ProductRequestConverter.INSTANCE.toPageRequest(vo));
+        return new ApiResponse<>(response.getCode(), response.getMessage(),
+                ProductVOConverter.INSTANCE.toVOPage(response.getData()));
     }
 }
