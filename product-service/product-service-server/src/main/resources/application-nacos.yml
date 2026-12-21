@@ -3,4 +3,12 @@ spring:
     nacos:
       discovery:
         enabled: true
-        server-addr: 127.0.0.1:8848
+        # 本机双服务联调，与 user-service 的 bootstrap-local.yml 保持一致。
+        server-addr: ${LOCAL_NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: LZU_LOCAL
+        ip: 127.0.0.1
+
+# 选择 nacos 时按服务名发现，避免遗留的 USER_SERVICE_URL 绕过注册中心。
+app:
+  user-service:
+    url: ""

@@ -1,19 +1,20 @@
 # product-service · 商品域
 
-W2 项目。DDD 多模块骨架已初始化，可编译/启动；W2 补业务实现。
+W2 商品域。发布、上架、下架通过 OpenFeign 查询用户域当前有效卖家。
 
 ## 启动
 
-```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-export PATH=$JAVA_HOME/bin:$PATH
-mvn -f product-service/pom.xml -DskipTests clean package
-java -jar product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar
-```
+使用 JDK 21，在 IDEA 中分别运行 `UserServiceApplication`、`ProductServiceApplication`。
+默认使用各自的 H2 内存库，重启会丢失数据。按需选择以下一种模式：
 
-Swagger：http://localhost:8082/swagger-ui.html
+| 模式 | 用户服务（8081） | 商品服务（8082） |
+| --- | --- | --- |
+| 本地直连 | `local`，默认关闭发现 | 不启用 `nacos`，设置 `USER_SERVICE_URL=http://127.0.0.1:8081` |
+| 本地注册发现 | `local`，设置 `LOCAL_NACOS_DISCOVERY_ENABLED=true` | Active profiles 填 `nacos`，移除固定 URL |
 
-默认 `local` 使用内存 H2。独立 H2、Nacos 联调和 `dev` 启动见 [环境配置与启动](../tools/README.md)。
+**[Nacos + Feign 联调指南与自动验收](docs/Nacos-Feign本地联调.md)** ·
+[用户 Swagger](http://localhost:8081/swagger-ui/index.html) ·
+[商品 Swagger](http://localhost:8082/swagger-ui/index.html)
 
 ## 范围
 
@@ -27,7 +28,7 @@ Swagger：http://localhost:8082/swagger-ui.html
 
 - 用户服务：卖家登录、token、卖家信息。
 - 数据库：mall_product。
-- Nacos：注册/配置；无网关。
+- Nacos：本地 `nacos` profile 仅用于注册发现，不依赖远程配置中心；无网关。
 
 ## 接口
 
