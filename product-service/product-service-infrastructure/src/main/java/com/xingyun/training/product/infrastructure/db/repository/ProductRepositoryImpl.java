@@ -14,6 +14,7 @@ import com.xingyun.training.product.infrastructure.db.converter.ProductPOConvert
 import com.xingyun.training.product.infrastructure.db.entity.ProductPO;
 import com.xingyun.training.product.infrastructure.db.mapper.ProductMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,25 @@ public class ProductRepositoryImpl implements ProductRepository {
     @Override
     public Optional<Product> findById(Long id) {
         return Optional.ofNullable(productMapper.selectById(id)).map(ProductPOConverter.INSTANCE::toDomain);
+    }
+
+    /**
+     * 复用调用方可写事务执行单表FOR UPDATE；不创建仓储短事务，避免返回时锁已经释放。
+     * 无事务/只读事务是内部编排错误，在访问Mapper前拒绝；URL及其他输入不能提供SQL后缀。
+     */
+    @Override
+    public Optional<Product> findByIdForUpdate(Long id) {
+        if (id == null || id <= 0) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new BizException(ErrorCode.INTERNAL_ERROR);
+        }
+        // 后缀是固定SQL，id由Wrapper参数绑定；Mapper继续保持空接口，不跨表JOIN。
+        LambdaQueryWrapper<ProductPO> query = new LambdaQueryWrapper<ProductPO>()
+                .eq(ProductPO::getId, id).last("FOR UPDATE");
+        return Optional.ofNullable(productMapper.selectOne(query)).map(ProductPOConverter.INSTANCE::toDomain);
     }
 
     /**

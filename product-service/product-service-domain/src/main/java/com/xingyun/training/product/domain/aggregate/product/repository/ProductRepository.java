@@ -16,6 +16,15 @@ public interface ProductRepository {
     /** 只读取商品主表；完整 SKU 由商品领域门面统一补齐。 */
     Optional<Product> findById(Long id);
     /**
+     * 在调用方已开启的可写本地事务中，锁定指定商品行并读取最新主表快照。
+     * 锁持有至该事务提交/回滚；本方法不自行开启独立事务，不加载SKU或跨聚合数据。
+     * 所有上下架与后续扣减关键区须先走此端口，再检查状态并写入，统一商品→SKU顺序。
+     *
+     * @param id 正整数商品编号
+     * @return 存在时返回主表快照，不存在返回empty；不承诺为不存在的记录加业务锁
+     */
+    Optional<Product> findByIdForUpdate(Long id);
+    /**
      * 仅查询商品主表，关键词/状态/直接类目可组合筛选，按编号倒序。
      * page须为正，size为1～100；categoryId可不传，传入须为正。
      * 不存在的正类目编号返回空分页，不查类目表，也不自动查询子孙类目。
