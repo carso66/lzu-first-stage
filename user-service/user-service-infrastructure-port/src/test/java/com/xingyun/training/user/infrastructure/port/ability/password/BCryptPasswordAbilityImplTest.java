@@ -1,7 +1,9 @@
 package com.xingyun.training.user.infrastructure.port.ability.password;
 
+import com.xingyun.training.user.domain.ability.AbilityConstants;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,5 +28,14 @@ class BCryptPasswordAbilityImplTest {
         // Assert: verify（结果断言 + 交互验证）
         assertTrue(passwordAbility.matches(raw, hash));
         assertFalse(passwordAbility.matches("654321", hash));
+    }
+
+    @Test
+    void shouldReportBcryptProvider() {
+        // Arrange & Act
+        String provider = passwordAbility.provider();
+
+        // Assert
+        assertEquals(AbilityConstants.BCRYPT, provider);
     }
 }

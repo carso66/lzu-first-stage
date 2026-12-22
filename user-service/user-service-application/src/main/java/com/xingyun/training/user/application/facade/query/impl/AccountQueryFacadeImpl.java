@@ -4,10 +4,11 @@ import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.query.AccountQueryFacade;
 import com.xingyun.training.user.client.domain.response.account.AccountResponse;
-import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
-import com.xingyun.training.user.common.exception.BizException;
+import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /**
  * <p> @description 读操作门面。
@@ -33,7 +34,10 @@ public class AccountQueryFacadeImpl implements AccountQueryFacade {
     /** 分页查询。 */
     @Override
     public PageResult<AccountResponse> page(int page, int size, String keyword, Integer status) {
-        // TODO 第一周作业：参考 BuyerQueryFacadeImpl.page
-        throw new BizException(UserServiceErrorCode.TODO_NOT_IMPLEMENTED);
+        PageResult<Account> accountPage = accountDomainFacade.page(page, size, keyword, status);
+        List<AccountResponse> responseList = accountPage.getList().stream()
+                .map(AccountConverter.INSTANCE::toResponse)
+                .toList();
+        return PageResult.of(responseList, accountPage.getTotal(), accountPage.getPage(), accountPage.getSize());
     }
 }

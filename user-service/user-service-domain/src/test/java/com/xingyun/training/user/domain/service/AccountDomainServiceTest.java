@@ -104,4 +104,126 @@ class AccountDomainServiceTest {
         // Assert: verify（结果断言 + 交互验证）
         assertEquals(UserServiceErrorCode.ACCOUNT_DISABLED.getCode(), ex.getCode());
     }
+
+    @Test
+    void checkLoginRejectsMissingAccount() {
+        // Arrange
+        Account missingAccount = null;
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> AccountDomainService.checkLogin(missingAccount, "123456", passwordAbility));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void normalizeRejectsNullAndBlankAccount() {
+        // Arrange
+        String nullAccount = null;
+        String blankAccount = "   ";
+
+        // Act
+        BizException nullEx = assertThrows(BizException.class,
+                () -> AccountDomainService.normalizeAccount(nullAccount));
+        BizException blankEx = assertThrows(BizException.class,
+                () -> AccountDomainService.normalizeAccount(blankAccount));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.ACCOUNT_EMPTY.getCode(), nullEx.getCode());
+        assertEquals(UserServiceErrorCode.ACCOUNT_EMPTY.getCode(), blankEx.getCode());
+    }
+
+    @Test
+    void assertEnabledRejectsDisabledAccount() {
+        // Arrange
+        Account account = account();
+        account.getAccountInfo().setStatus(UserStatusEnum.DISABLED);
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> AccountDomainService.assertEnabled(account));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.ACCOUNT_DISABLED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void assertEnabledRejectsAccountWithoutAccountInfo() {
+        // Arrange
+        Account account = new Account();
+        account.setAccountInfo(null);
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> AccountDomainService.assertEnabled(account));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.ACCOUNT_DISABLED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void assertEnabledAllowsEnabledAccount() {
+        // Arrange
+        Account account = account();
+
+        // Act
+        Executable check = () -> AccountDomainService.assertEnabled(account);
+
+        // Assert
+        assertDoesNotThrow(check);
+    }
+
+    @Test
+    void verifyPasswordRejectsMissingPassword() {
+        // Arrange
+        Account account = account();
+        account.getAccountInfo().setPassword(null);
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> AccountDomainService.verifyPassword(account, "123456", passwordAbility));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void verifyPasswordRejectsWrongPassword() {
+        // Arrange
+        Account account = account();
+
+        // Act
+        BizException ex = assertThrows(BizException.class,
+                () -> AccountDomainService.verifyPassword(account, "bad", passwordAbility));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
+    }
+
+    @Test
+    void verifyPasswordAllowsMatchingPassword() {
+        // Arrange
+        Account account = account();
+
+        // Act
+        Executable check = () -> AccountDomainService.verifyPassword(account, "123456", passwordAbility);
+
+        // Assert
+        assertDoesNotThrow(check);
+    }
+
+    @Test
+    void changePasswordStoresEncodedHash() {
+        // Arrange
+        Account account = account();
+
+        // Act
+        AccountDomainService.changePassword(account, "654321", passwordAbility);
+
+        // Assert
+        assertEquals("hash:654321", account.getAccountInfo().getPassword().getHash());
+        assertDoesNotThrow(() -> AccountDomainService.verifyPassword(account, "654321", passwordAbility));
+    }
 }
