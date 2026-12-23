@@ -21,7 +21,7 @@ Swagger：http://localhost:8083/swagger-ui.html
 - 订单详情、订单列表。
 - 发起支付：创建支付单；mock 渠道。
 - 支付成功：mock 回调/查询；订单转已支付。
-- 重复支付幂等；取消订单（可选，回补库存）。
+- 重复支付幂等；取消订单（选修，本轮未实现）。
 
 ## 依赖
 
@@ -40,7 +40,6 @@ Swagger：http://localhost:8083/swagger-ui.html
 | POST | /api/payments | 发起支付 |
 | GET | /api/payments/{paymentNo} | 支付查询 |
 | POST | /api/payments/{paymentNo}/mock-success | mock 支付成功 |
-| POST | /api/orders/{orderNo}/cancel | 取消订单（可选） |
 
 ## 必修
 
@@ -51,10 +50,13 @@ Swagger：http://localhost:8083/swagger-ui.html
 ## 选修
 
 - 超时关单；支付回调验签（mock）；订单列表索引优化；Feign 超时/重试。
+- 取消订单（回补库存；选修，本轮未实现，入口不暴露 `/api/orders/{orderNo}/cancel`）。
 
 ## 文档
 
 - [PRD](docs/PRD.md)
+- [W3 支付域技术方案](<docs/W3 支付域技术方案.md>)（v0.5，设计基线）
+- [W3 支付域开发进度](<docs/支付域开发进度.md>)（实时进度、验收与提交记录）
 
 ## W3 任务
 
