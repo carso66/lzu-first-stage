@@ -1,9 +1,11 @@
 package com.xingyun.training.pay.client.facade;
 
-import com.xingyun.training.pay.client.request.CreateOrderRequest;
-import com.xingyun.training.pay.client.response.OrderResponse;
-import com.xingyun.training.pay.common.domain.response.ApiResponse;
+import com.xingyun.training.pay.client.domain.request.order.CreateOrderRequest;
+import com.xingyun.training.pay.client.domain.response.order.OrderResponse;
+import com.xingyun.training.pay.common.domain.constants.PageConstants;
+import com.xingyun.training.pay.common.domain.constants.PayApiConstants;
 import com.xingyun.training.pay.common.domain.dto.PageResult;
+import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,26 +14,30 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * <p> @description 订单对外 Facade：下单/查询/取消。
+ * <p> @description 订单对外 HTTP 与 Feign 契约。
  *
- * @author : 训练项目组
- * @date : 2026-11-28
+ * @author : 李松岩
+ * @date : 2026-12-23
  **/
 @FeignClient(name = "pay-service", contextId = "orderFacade")
 public interface OrderFacade {
 
-    @PostMapping("/api/orders")
+    /** 按购买清单下单，由服务端计价并保存商品快照。 */
+    @PostMapping(PayApiConstants.ORDER_CREATE)
     ApiResponse<OrderResponse> create(@RequestBody CreateOrderRequest request);
 
-    @GetMapping("/api/orders/{orderNo}")
-    ApiResponse<OrderResponse> detail(@PathVariable("orderNo") String orderNo);
+    /** 查询当前账号的订单详情及商品快照。 */
+    @GetMapping(PayApiConstants.ORDER_DETAIL)
+    ApiResponse<OrderResponse> detail(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo);
 
-    @GetMapping("/api/orders/page")
+    /** 分页查询当前账号的订单。页码和每页条数须为正整数，状态可省略。 */
+    @GetMapping(PayApiConstants.ORDER_PAGE)
     ApiResponse<PageResult<OrderResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status);
+            @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
+            @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
+            @RequestParam(name = PageConstants.PARAM_STATUS, required = false) String status);
 
-    @PostMapping("/api/orders/{orderNo}/cancel")
-    ApiResponse<Void> cancel(@PathVariable("orderNo") String orderNo);
+    /** 取消当前账号的待支付订单。成功时响应数据为空。 */
+    @PostMapping(PayApiConstants.ORDER_CANCEL)
+    ApiResponse<Void> cancel(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo);
 }

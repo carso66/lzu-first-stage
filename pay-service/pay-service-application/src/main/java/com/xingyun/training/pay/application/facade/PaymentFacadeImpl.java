@@ -1,8 +1,9 @@
 package com.xingyun.training.pay.application.facade;
 
 import com.xingyun.training.pay.client.facade.PaymentFacade;
-import com.xingyun.training.pay.client.request.CreatePaymentRequest;
-import com.xingyun.training.pay.client.response.PaymentResponse;
+import com.xingyun.training.pay.client.domain.request.payment.CreatePaymentRequest;
+import com.xingyun.training.pay.client.domain.response.payment.PaymentResponse;
+import com.xingyun.training.pay.common.domain.constants.PayApiConstants;
 import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,12 +27,12 @@ public class PaymentFacadeImpl implements PaymentFacade {
     }
 
     @Override
-    public ApiResponse<PaymentResponse> detail(@PathVariable("paymentNo") String paymentNo) {
+    public ApiResponse<PaymentResponse> detail(@PathVariable(PayApiConstants.VAR_PAYMENT_NO) String paymentNo) {
         throw new UnsupportedOperationException(TODO + " - 支付查询");
     }
 
     @Override
-    public ApiResponse<PaymentResponse> mockSuccess(@PathVariable("paymentNo") String paymentNo) {
+    public ApiResponse<PaymentResponse> mockSuccess(@PathVariable(PayApiConstants.VAR_PAYMENT_NO) String paymentNo) {
         throw new UnsupportedOperationException(TODO + " - mock 支付成功");
     }
 }

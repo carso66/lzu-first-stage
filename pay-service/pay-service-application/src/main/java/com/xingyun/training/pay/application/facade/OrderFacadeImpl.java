@@ -1,10 +1,12 @@
 package com.xingyun.training.pay.application.facade;
 
 import com.xingyun.training.pay.client.facade.OrderFacade;
-import com.xingyun.training.pay.client.request.CreateOrderRequest;
-import com.xingyun.training.pay.client.response.OrderResponse;
-import com.xingyun.training.pay.common.domain.response.ApiResponse;
+import com.xingyun.training.pay.client.domain.request.order.CreateOrderRequest;
+import com.xingyun.training.pay.client.domain.response.order.OrderResponse;
+import com.xingyun.training.pay.common.domain.constants.PageConstants;
+import com.xingyun.training.pay.common.domain.constants.PayApiConstants;
 import com.xingyun.training.pay.common.domain.dto.PageResult;
+import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,20 +30,20 @@ public class OrderFacadeImpl implements OrderFacade {
     }
 
     @Override
-    public ApiResponse<OrderResponse> detail(@PathVariable("orderNo") String orderNo) {
+    public ApiResponse<OrderResponse> detail(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo) {
         throw new UnsupportedOperationException(TODO + " - 订单详情");
     }
 
     @Override
     public ApiResponse<PageResult<OrderResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
+            @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
+            @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
+            @RequestParam(name = PageConstants.PARAM_STATUS, required = false) String status) {
         throw new UnsupportedOperationException(TODO + " - 订单分页");
     }
 
     @Override
-    public ApiResponse<Void> cancel(@PathVariable("orderNo") String orderNo) {
+    public ApiResponse<Void> cancel(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo) {
         throw new UnsupportedOperationException(TODO + " - 取消订单");
     }
 }
