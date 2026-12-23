@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author : 李松岩
  * @date : 2026-12-16
  **/
-class UserFeignConfigurationTest {
+class UserAuthorizationInterceptorTest {
 
     /** 清理请求上下文，隔离各测试的线程状态。 */
     @AfterEach
@@ -38,7 +38,7 @@ class UserFeignConfigurationTest {
         RequestTemplate template = new RequestTemplate();
 
         // Act
-        new UserFeignConfiguration().authorizationForwardingInterceptor().apply(template);
+        new UserAuthorizationInterceptor().apply(template);
 
         // Assert
         assertTrue(template.headers().containsKey(AuthConstants.TOKEN_HEADER));
@@ -53,7 +53,7 @@ class UserFeignConfigurationTest {
         RequestTemplate template = new RequestTemplate();
 
         // Act
-        new UserFeignConfiguration().authorizationForwardingInterceptor().apply(template);
+        new UserAuthorizationInterceptor().apply(template);
 
         // Assert
         assertFalse(template.headers().containsKey(AuthConstants.TOKEN_HEADER));
@@ -71,7 +71,7 @@ class UserFeignConfigurationTest {
         blankHeaderRequest.addHeader(AuthConstants.TOKEN_HEADER, "   ");
         RequestTemplate templateWithBlankHeader = new RequestTemplate();
 
-        var interceptor = new UserFeignConfiguration().authorizationForwardingInterceptor();
+        UserAuthorizationInterceptor interceptor = new UserAuthorizationInterceptor();
 
         // Act
         interceptor.apply(templateWithoutHeader);
