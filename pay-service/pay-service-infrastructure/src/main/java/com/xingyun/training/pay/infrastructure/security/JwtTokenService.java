@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.infrastructure.security;
 
-import com.xingyun.training.pay.common.model.LoginUser;
+import com.xingyun.training.pay.common.domain.dto.account.LoginUser;
 import com.xingyun.training.pay.domain.service.TokenService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

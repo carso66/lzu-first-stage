@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.domain.ability.product;
 
-import com.xingyun.training.pay.domain.valueobject.SkuInfo;
+import com.xingyun.training.pay.domain.aggregate.order.valueobject.SkuInfo;
 
 /**
  * <p> @description 商品域能力端口：查 SKU/扣库存。

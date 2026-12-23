@@ -2,8 +2,8 @@ package com.xingyun.training.pay.client.facade;
 
 import com.xingyun.training.pay.client.request.CreateOrderRequest;
 import com.xingyun.training.pay.client.response.OrderResponse;
-import com.xingyun.training.pay.common.api.ApiResponse;
-import com.xingyun.training.pay.common.api.PageResult;
+import com.xingyun.training.pay.common.domain.response.ApiResponse;
+import com.xingyun.training.pay.common.domain.dto.PageResult;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.application.security;
 
-import com.xingyun.training.pay.common.model.LoginUser;
+import com.xingyun.training.pay.common.domain.dto.account.LoginUser;
 import com.xingyun.training.pay.domain.service.TokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

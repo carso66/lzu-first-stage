@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.application.security;
 
-import com.xingyun.training.pay.common.model.LoginUser;
+import com.xingyun.training.pay.common.domain.dto.account.LoginUser;
 
 /**
  * <p> @description 当前登录用户上下文：ThreadLocal。

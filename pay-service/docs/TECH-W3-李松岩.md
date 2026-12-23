@@ -636,7 +636,7 @@ WHERE order_no = ? AND account_id = ? AND status = 'CREATED';
 
 ## 9. 错误码
 
-依据 [ErrorCode](../pay-service-common/src/main/java/com/xingyun/training/pay/common/api/ErrorCode.java) 与 [GlobalExceptionHandler](../pay-service-application/src/main/java/com/xingyun/training/pay/application/config/GlobalExceptionHandler.java)。下表为支付侧对外语义。
+依据 [PayServiceErrorCode](../pay-service-common/src/main/java/com/xingyun/training/pay/common/exception/PayServiceErrorCode.java) 与 [GlobalExceptionHandler](../pay-service-application/src/main/java/com/xingyun/training/pay/application/config/GlobalExceptionHandler.java)。下表为支付侧对外语义。
 
 | HTTP | 业务码 | 枚举 | 触发条件 |
 |---|---|---|---|

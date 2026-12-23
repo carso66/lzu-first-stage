@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.domain.ability.user;
 
-import com.xingyun.training.pay.domain.valueobject.BuyerInfo;
+import com.xingyun.training.pay.domain.aggregate.order.valueobject.BuyerInfo;
 
 /**
  * <p> @description 用户域能力端口：查买家。

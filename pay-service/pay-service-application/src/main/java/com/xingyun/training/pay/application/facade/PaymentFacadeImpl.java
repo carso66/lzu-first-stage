@@ -3,7 +3,7 @@ package com.xingyun.training.pay.application.facade;
 import com.xingyun.training.pay.client.facade.PaymentFacade;
 import com.xingyun.training.pay.client.request.CreatePaymentRequest;
 import com.xingyun.training.pay.client.response.PaymentResponse;
-import com.xingyun.training.pay.common.api.ApiResponse;
+import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
