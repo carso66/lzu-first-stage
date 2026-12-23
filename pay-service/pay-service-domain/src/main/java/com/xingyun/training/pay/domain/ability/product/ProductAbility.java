@@ -1,16 +1,13 @@
 package com.xingyun.training.pay.domain.ability.product;
 
 import com.xingyun.training.pay.domain.ability.AbilityProviderAware;
-
 import com.xingyun.training.pay.domain.aggregate.order.valueobject.SkuInfo;
-import com.xingyun.training.pay.domain.aggregate.order.valueobject.StockItem;
 
 import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 
 /**
- * <p> @description 商品查询、整批库存扣减和幂等回补的外部能力，由 infrastructure-port 适配商品服务。
+ * <p> @description 商品查询及单 SKU 库存扣减、回补能力，由 infrastructure-port 适配商品服务。
  *
  * @author : 李松岩
  * @date : 2026-12-23
@@ -24,15 +21,15 @@ public interface ProductAbility extends AbilityProviderAware {
     Map<Long, SkuInfo> getSkus(Collection<Long> skuIds);
 
     /**
-     * 按原订单号和完整购买清单整批扣减，整批成功或整批失败，同一订单不得重复扣减。
-     * 仅确认成功时正常返回，明确库存不足抛出 STOCK_NOT_ENOUGH。
-     * 结果未知或调用失败抛出 INTERNAL_ERROR，禁止自动重试或以单项循环替代整批操作。
+     * 扣减单个 SKU 的指定正数数量，仅在确认扣减成功时正常返回。
+     * 商品服务因库存条件拒绝扣减时抛出 STOCK_NOT_ENOUGH。
+     * 调用失败或结果未知时抛出 INTERNAL_ERROR，禁止自动重试。
      */
-    void deductStock(String orderNo, List<StockItem> items);
+    void deductStock(Long skuId, Integer quantity);
 
     /**
-     * 按原订单号幂等退还实际扣减的全部库存，重复调用不得重复增加库存。
-     * 仅确认已回补时正常返回，失败或结果未知抛出 INTERNAL_ERROR，禁止自动重试。
+     * 回补单个 SKU 已确认扣减的正数数量，仅在确认回补成功时正常返回。
+     * 调用失败或结果未知时抛出 INTERNAL_ERROR，禁止自动重试。
      */
-    void restoreStock(String orderNo);
+    void restoreStock(Long skuId, Integer quantity);
 }

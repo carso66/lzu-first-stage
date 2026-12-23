@@ -14,15 +14,15 @@ import java.util.List;
  * <p> @description 订单静态领域服务，定义买家校验、计价快照和状态流转规则。
  *
  * @author : 李松岩
- * @date : 2026-12-23
+ * @date : 2026-12-24
  **/
 public final class OrderDomainService {
 
     private OrderDomainService() {
     }
 
-    /** 校验买家所属账号与登录账号一致，且账号和买家均已启用。 */
-    public static void assertBuyerCanOrder(Long accountId, BuyerInfo buyer) {
+    /** 核对买家资料的账号和买家 ID 与登录身份一致，且账号和买家均已启用，否则抛出 FORBIDDEN。 */
+    public static void assertBuyerCanOrder(Long accountId, Long buyerId, BuyerInfo buyer) {
         throw new UnsupportedOperationException("领域规则在第九步实现");
     }
 

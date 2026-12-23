@@ -27,7 +27,7 @@
 - 本周不增加重复 SKU 合并规则或下单请求幂等。两次独立提交可能生成两笔订单，客户端遇到超时应先核对订单列表。
 - 不做超时关单、真实支付、退款、分账、物流、优惠券、定时补偿或分布式事务。
 
-**评审状态（2026-12-22）**　支付服务已有七条接口声明、三张表和基础鉴权，两个 FacadeImpl 仍为占位实现。下文描述目标设计。按账号查询买家和单 SKU 回补尚需上游提供，单 SKU 扣减复用现有接口，联调前提见第 14 节。本次设计只规定支付侧如何调用和处理结果。
+**评审状态**　支付服务已有七条接口声明、三张表和基础鉴权，两个 FacadeImpl 仍为占位实现。下单复用买家详情、账号详情和单 SKU 扣减接口，单 SKU 回补尚需上游提供，联调前提见第 14 节。
 
 ## 3. 用例
 
@@ -35,7 +35,7 @@
 |---|---|
 | 买家 | 提交购买清单、查看历史订单、取消待支付订单、发起模拟支付、查询结果 |
 | 模拟支付调用方 | 模拟渠道触发成功回调，按支付单号处理，不依赖买家登录身份 |
-| 用户服务 | 按登录账号提供真实买家身份、账号状态和买家状态 |
+| 用户服务 | 按买家 ID 提供买家资料，按账号 ID 提供实时账号状态 |
 | 商品服务 | 提供 SKU 与商品详情，提供单 SKU 扣减与回补能力，由支付侧编排调用 |
 
 ## 4. 领域模型
@@ -144,7 +144,7 @@ stateDiagram-v2
 
 ### 鉴权与响应约定
 
-六条买家操作路由要求 `Authorization: Bearer <token>`。模拟回调不使用买家 Token，不校验订单是否属于当前账号。`TokenInterceptor` 校验签名和有效期，取 `sub` 作为 `accountId`，写入请求上下文，`afterCompletion` 中调用 `UserContextHolder.clear()`。骨架目前使用 `UserContext.clear()`，重构时与 W1 统一。OPTIONS、健康检查、Swagger 和 H2 控制台放行。
+六条买家操作路由要求 `Authorization: Bearer <token>`。模拟回调不使用买家 Token，不校验订单是否属于当前账号。`TokenInterceptor` 校验签名和有效期，将 `sub` 解析成 `accountId`，与 `userId`、角色一起写入请求上下文，`afterCompletion` 中调用 `UserContextHolder.clear()`。OPTIONS、健康检查、Swagger 和 H2 控制台放行。
 
 ```mermaid
 sequenceDiagram
@@ -201,7 +201,7 @@ flowchart TD
 
 参照 W1 时序图，从鉴权成功后开始，展示 Controller、Facade、CmdFacade、领域服务、领域门面、外部能力、仓储和转换器。图中 `OrderFacade` 表示其应用层实现，外部能力分别由 `UserAbilityProvider.getDefault()` 和 `ProductAbilityProvider.getDefault()` 获取。`UserAbility` 经 UserAbilityImpl、UserProxy 和用户 client 调用用户服务，`ProductAbility` 经 ProductAbilityImpl、ProductProxy 和商品 client 调用商品服务，请求透传 Authorization，库存写请求禁用自动重试。仓储经 PO 转换及 Mapper 写入交易库，与 W1 一致在图中收口到 Repository。
 
-下图为目标调用设计。单 SKU 扣减复用商品服务现有接口，按账号查询买家和单 SKU 回补依赖上游补齐，方法名以已有声明为准，尚未实现的方法表达目标职责。
+下图为目标调用设计。买家详情、账号详情和单 SKU 扣减复用现有接口，单 SKU 回补依赖上游补齐。
 
 **① 请求入口与参数校验**
 
@@ -223,8 +223,8 @@ sequenceDiagram
     OrderConverter-->>OrderController: request
     OrderController->>OrderFacade: create(request)
     OrderFacade->>OrderCmdFacade: create(request)
-    OrderCmdFacade->>OrderCmdFacade: 从 UserContextHolder 读取 accountId 和角色，检查 BUYER
-    break 当前角色非 BUYER
+    OrderCmdFacade->>OrderCmdFacade: 读取 accountId、userId 和角色，检查 BUYER 并取 userId 作为 buyerId
+    break 当前角色非 BUYER 或缺少有效买家 ID
         Note right of OrderCmdFacade: 抛出 BizException FORBIDDEN，不调用外部服务
         OrderController-->>Client: GlobalExceptionHandler 返回 HTTP 403 FORBIDDEN
     end
@@ -242,12 +242,14 @@ sequenceDiagram
     participant OrderDomainService
     participant OrderController
     actor Client as 买家
-    OrderCmdFacade->>UserAbility: getBuyerByAccountId(accountId)
-    UserAbility->>UserService: 按账号查询买家及账号启用状态
-    UserService-->>UserAbility: 买家和账号资料
+    OrderCmdFacade->>UserAbility: getBuyerInfo(buyerId, accountId)
+    UserAbility->>UserService: GET /api/buyers/{buyerId}
+    UserService-->>UserAbility: buyerId、关联 accountId、买家状态
+    UserAbility->>UserService: GET /api/accounts/{accountId}
+    UserService-->>UserAbility: accountId、账号状态
     UserAbility-->>OrderCmdFacade: BuyerInfo
-    OrderCmdFacade->>OrderDomainService: assertBuyerCanOrder(accountId, buyer)
-    break 买家不存在、账号不匹配或账号及买家未启用
+    OrderCmdFacade->>OrderDomainService: assertBuyerCanOrder(accountId, buyerId, buyer)
+    break 买家或账号不存在、身份不匹配或任一状态未启用
         OrderController-->>Client: HTTP 403 FORBIDDEN，不扣库存
     end
 ```
@@ -790,7 +792,7 @@ actor Client as 模拟支付渠道
     PaymentFacade->>PaymentCmdFacade: mockSuccess(paymentNo)
     PaymentCmdFacade->>PaymentCmdFacade: 不读取买家上下文，按支付单号处理
 ```
-回调需要补齐不带买家账号条件的 `OrderDomainFacade.lockByOrderNo` 和 `OrderRepository.findByOrderNoForUpdate`，现有带账号条件的方法继续用于买家操作。此处只修订技术设计，不修改接口代码。
+回调通过 `OrderDomainFacade.lockByOrderNo` 和 `OrderRepository.findByOrderNoForUpdate` 按订单号加锁，带账号条件的方法继续用于买家操作。
 
 **② 定位订单并按固定顺序加锁**
 
@@ -806,8 +808,8 @@ participant PaymentCmdFacade
     PaymentDomainFacade->>PaymentRepository: findByPaymentNo(paymentNo)
     PaymentRepository-->>PaymentDomainFacade: Optional Payment
     PaymentDomainFacade-->>PaymentCmdFacade: Payment，不存在则抛 PAYMENT_NOT_FOUND
-    PaymentCmdFacade->>OrderDomainFacade: lockByOrderNo(orderNo)，目标新增能力
-    OrderDomainFacade->>OrderRepository: findByOrderNoForUpdate(orderNo)，目标新增能力
+    PaymentCmdFacade->>OrderDomainFacade: lockByOrderNo(orderNo)
+    OrderDomainFacade->>OrderRepository: findByOrderNoForUpdate(orderNo)
     OrderRepository-->>OrderDomainFacade: Optional Order
     OrderDomainFacade-->>PaymentCmdFacade: 锁定的 Order，不存在则抛 ORDER_NOT_FOUND
     PaymentCmdFacade->>PaymentDomainFacade: lockByPaymentNoAndOrderNo(paymentNo, orderNo)
@@ -944,7 +946,8 @@ actor Client as 调用方
 
 | 能力 | 支付侧调用与需要的数据 | 当前状态 |
 |---|---|---|
-| 按账号查买家 | `BuyerFacade.detailByAccountId(accountId)`，`GET /api/buyers/account/{accountId}`。核对买家 ID、关联账号和双方启用状态 | 用户服务已有内部 `getByAccountId`，HTTP 接口和 `BuyerAccountResponse` 待实现 |
+| 查询买家详情 | `BuyerFacade.detail(buyerId)`，`GET /api/buyers/{buyerId}`。读取买家 ID、关联账号和买家状态 | 复用现有接口 |
+| 查询账号详情 | `AccountFacade.detail(accountId)`，`GET /api/accounts/{accountId}`。读取账号 ID 和实时账号状态 | 复用现有接口 |
 | 查询规格 | `GET /internal/skus/{skuId}`，取 `id, productId, price, stock, status` | [ProductFacade](../../product-service/product-service-client/src/main/java/com/xingyun/training/product/client/facade/ProductFacade.java) 已声明 |
 | 查询所属商品 | `GET /api/products/{id}`，取 `name, status` | 已声明。同一次请求按 `productId` 复用结果 |
 | 单 SKU 扣库存 | 复用 `POST /internal/skus/{skuId}/deduct`，请求体为正数 `quantity`，支付侧顺序调用 | 已有接口，无订单号及幂等参数 |
@@ -954,13 +957,13 @@ actor Client as 调用方
 
 ### 8.1 登录身份与跨服务调用
 
-[登录实现](../../user-service/user-service-application/src/main/java/com/xingyun/training/user/application/facade/cmd/impl/AccountCmdFacadeImpl.java) 将账号主键同时写入 `accountId` 和 `userId`。例如账号 100 关联买家 23，查询用户服务要传 100，落单应保存 `account_id=100`、`buyer_id=23`。直接用 100 调用现有 `BuyerFacade.detail(buyerId)` 可能查到其他买家。
+用户服务登录时将账号 ID 写入 JWT 的 `sub`，将角色档案 ID 写入 `userId`。下单确认角色为 `BUYER` 后，从登录上下文取 `userId` 作为 `buyerId`。例如账号 100 关联买家 23，查买家详情传 23，查账号详情传 100，落单保存 `account_id=100` 和 `buyer_id=23`。 [用户服务登录实现](../../user-service/user-service-application/src/main/java/com/xingyun/training/user/application/facade/cmd/impl/AccountCmdFacadeImpl.java)
 
-下单时校验角色为 `BUYER`、返回账号一致且账号与买家均启用。后续买家操作接口基于有效凭证和本地 `account_id` 判断归属，不重复查用户服务。已签发的有效凭证在账号被禁用后仍可能访问历史订单，实时启用校验限于下单。以本人账号为查询条件，未匹配时按对应资源不存在处理，避免暴露他人的单号。
+下单时核对返回的买家 ID、关联账号 ID 与登录上下文一致，并确认买家和账号均启用。实时账号状态取自账号详情。其余买家操作按本地 `account_id` 判断归属，未匹配时按对应资源不存在处理。
 
 参照 [W2 UserProxy](../../product-service/product-service-infrastructure-port/src/main/java/com/xingyun/training/product/infrastructure/port/rpc/user/UserProxy.java)，在 `infrastructure-port` 引入两个上游 client，复用其 Feign 接口。`RequestInterceptor` 透传 Authorization，启动类显式扫描所需客户端。Proxy 校验 HTTP 状态及业务码，转换上游响应，禁止记录完整 Token。库存写请求关闭自动重试。
 
-模拟支付回调按支付单号定位关联订单，不读取买家请求上下文，也不以 `account_id` 过滤订单。本期模拟入口仅在本地或训练演示环境开放，部署到其他环境时关闭该入口。接入真实渠道时另行按渠道协议校验回调来源，本期不引入真实渠道验签。
+模拟支付回调按支付单号定位关联订单，不读取买家请求上下文，也不以 `account_id` 过滤订单。模拟入口默认关闭并返回 HTTP 404，本地或训练演示环境可配置 `app.payment.mock-callback-enabled=true` 显式开启。接入真实渠道时另行按渠道协议校验回调来源，本期不引入真实渠道验签。
 
 ### 8.2 服务端计价与快照
 
@@ -1036,7 +1039,7 @@ WHERE order_no = ? AND account_id = ? AND status = 'CREATED';
 
 ### 8.5 逐 SKU 库存补偿与告警
 
-`ProductAbility` 的目标库存能力改为 `deductStock(skuId, quantity)` 和 `restoreStock(skuId, quantity)`，不再传订单号或整单清单。现有批量能力声明及适配属于后续代码调整，本次仅更新设计。
+`ProductAbility` 以 `deductStock(skuId, quantity)` 和 `restoreStock(skuId, quantity)` 定义单 SKU 库存操作，商品服务的适配实现在后续步骤完成。
 
 下单先完成全部前置校验，再顺序扣减。`OrderCmdFacadeImpl` 在本次请求内维护 `deductedItems`，只追加已确认扣减成功的 SKU 和数量，不增加补偿表。相同 SKU 多次出现在清单时按实际成功调用记录各项，不增加合并规则。
 
@@ -1114,7 +1117,7 @@ log.error(
 
 | 用例 | 预期结果与副作用断言 |
 |---|---|
-| 无凭证、卖家访问、禁用买家下单 | 分别返回 401、403、403。禁用时不扣库存、不写订单 |
+| 无凭证、卖家下单、账号或买家禁用后用未过期 Token 下单 | 分别返回 401、403、403。拒绝时不扣库存、不写订单 |
 | 他人单号查询、取消、发起支付 | 订单返回 404/5001，支付单返回 404/5101，状态和库存不变 |
 | 模拟回调不携带买家 Token | 在允许模拟入口的环境中按支付单及订单状态处理，不要求买家登录或校验账号归属 |
 | 空清单、数量为零、金额溢出、非 MOCK | 400/400，拒绝后无写入 |
@@ -1190,8 +1193,8 @@ pay-service
 
 | 事项 | 当前情况 | 评审与联调要求 |
 |---|---|---|
-| 支付侧实现 | 七条路由为骨架，现有三表未包含账号与回补字段 | 按 §5 和 §6 补齐支付侧流程，按 §10 验收 |
-| 用户服务 | [BuyerDomainFacadeImpl](../../user-service/user-service-application/src/main/java/com/xingyun/training/user/application/facade/domain/impl/BuyerDomainFacadeImpl.java) 已支持按账号查买家，[BuyerFacade](../../user-service/user-service-client/src/main/java/com/xingyun/training/user/client/facade/BuyerFacade.java) 尚未公开 | 用户侧补齐接口并发布匹配的 client，联调用账号 ID 与买家 ID 不同的数据 |
+| 支付侧实现 | 七条路由为骨架，订单表已有账号 ID、买家 ID 和库存回补状态字段 | 按 §5 和 §6 补齐支付侧流程，按 §10 验收 |
+| 用户服务 | 新版登录签发角色 ID，买家详情和账号详情均已有接口 | 使用新版登录重新获取 Token，用账号 ID 与买家 ID 不同的数据联调 |
 | 商品查询 | SKU 响应没有商品名称 | 支付侧组合现有 SKU 和商品详情查询，不要求扩充查询响应 |
 | 库存协作 | 复用已有单 SKU 扣减，单 SKU 回补待补齐 | 按 [接口说明](Week3-支付服务OpenFeign接口说明.md) 确认 SKU、数量和响应语义，不再要求订单级库存记录或整批操作 |
 | 验收证据 | 评审稿阶段尚无真实联调结论 | 上游就绪前可用 Mockito、H2 验证支付侧逻辑。真实库存与回补结果须在三服务联调时核实 |

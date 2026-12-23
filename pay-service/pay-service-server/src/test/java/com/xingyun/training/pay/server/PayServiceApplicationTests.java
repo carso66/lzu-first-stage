@@ -70,6 +70,23 @@ class PayServiceApplicationTests {
         assertEquals("缺少 token", response.getBody().getMessage());
     }
 
+    @Test
+    void shouldRejectMockCallbackWithValidTokenWhenDisabledByDefault() {
+        // Arrange
+        String url = "/api/payments/PAY101/mock-success";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(tokenAbilityProvider.getDefault().issue(new UserContext(101L, 23L, "BUYER", "契约测试")));
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+
+        // Act
+        ResponseEntity<ApiResponse> response = restTemplate.postForEntity(url, request, ApiResponse.class);
+
+        // Assert
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(PayServiceErrorCode.NOT_FOUND.getCode(), response.getBody().getCode());
+    }
+
     @ParameterizedTest
     @CsvSource({"page,abc", "size,abc"})
     void shouldRejectNonNumericOrderPaginationParameters(String name, String value) {
