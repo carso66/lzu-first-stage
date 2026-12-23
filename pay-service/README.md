@@ -55,6 +55,7 @@ Swagger：http://localhost:8083/swagger-ui.html
 ## 文档
 
 - [PRD](docs/PRD.md)
+- [W3 技术方案](docs/TECH-W3.md)
 
 ## W3 任务
 
