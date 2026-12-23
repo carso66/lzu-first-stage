@@ -8,6 +8,9 @@ package com.xingyun.training.pay.common.domain.constants;
  **/
 public final class PayApiConstants {
 
+    /** 需要鉴权的业务路由 */
+    public static final String AUTHENTICATED_PATH_PATTERN = "/api/**";
+
     /** 订单号路径变量 */
     public static final String VAR_ORDER_NO = "orderNo";
     /** 支付单号路径变量 */

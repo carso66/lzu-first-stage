@@ -1,4 +1,4 @@
-package com.xingyun.training.pay.common.domain.dto.account;
+package com.xingyun.training.pay.domain.aggregate.account.valueobject;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class LoginUser {
+public class UserContext {
     /** 登录账号 ID */
     private Long accountId;
     /** Token 中的业务身份 ID */

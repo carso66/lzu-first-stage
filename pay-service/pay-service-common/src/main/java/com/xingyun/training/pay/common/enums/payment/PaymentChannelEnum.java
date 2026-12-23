@@ -11,7 +11,10 @@ import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
  **/
 public enum PaymentChannelEnum {
     /** 模拟支付 */
-    MOCK("MOCK");
+    MOCK(PaymentChannelEnum.MOCK_CODE);
+
+    /** 模拟支付的对外渠道编码，可用于请求参数校验 */
+    public static final String MOCK_CODE = "MOCK";
 
     /** 与对外契约一致的字符串编码 */
     private final String code;

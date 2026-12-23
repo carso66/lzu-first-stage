@@ -1,9 +1,9 @@
 package com.xingyun.training.pay.server;
 
-import com.xingyun.training.pay.common.domain.dto.account.LoginUser;
+import com.xingyun.training.pay.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
-import com.xingyun.training.pay.domain.service.TokenService;
+import com.xingyun.training.pay.application.ability.TokenAbilityProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -38,7 +39,7 @@ class PayServiceApplicationTests {
     private TestRestTemplate restTemplate;
 
     @Autowired
-    private TokenService tokenService;
+    private TokenAbilityProvider tokenAbilityProvider;
 
     @Test
     void shouldInitializeTradeTables() {
@@ -70,6 +71,25 @@ class PayServiceApplicationTests {
     }
 
     @ParameterizedTest
+    @CsvSource({"page,abc", "size,abc"})
+    void shouldRejectNonNumericOrderPaginationParameters(String name, String value) {
+        // Arrange
+        String url = "/api/orders/page?" + name + "=" + value;
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(tokenAbilityProvider.getDefault().issue(new UserContext(101L, 23L, "BUYER", "契约测试")));
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+
+        // Act
+        ResponseEntity<ApiResponse> response = restTemplate.exchange(url, HttpMethod.GET, request, ApiResponse.class);
+
+        // Assert
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(PayServiceErrorCode.PARAM_ERROR.getCode(), response.getBody().getCode());
+        assertEquals(PayServiceErrorCode.PARAM_ERROR.getMessage(), response.getBody().getMessage());
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
             /api/orders   | {}                                       | items
             /api/orders   | {"items":[]}                             | items
@@ -84,7 +104,7 @@ class PayServiceApplicationTests {
         // Arrange
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBearerAuth(tokenService.issue(new LoginUser(101L, 23L, "BUYER", "契约测试")));
+        headers.setBearerAuth(tokenAbilityProvider.getDefault().issue(new UserContext(101L, 23L, "BUYER", "契约测试")));
         HttpEntity<String> request = new HttpEntity<>(json, headers);
 
         // Act

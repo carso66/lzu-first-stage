@@ -8,17 +8,22 @@ package com.xingyun.training.pay.common.exception;
  **/
 public class BizException extends RuntimeException {
 
-    /** 业务错误码 */
-    private final int code;
+    /** 业务错误码枚举 */
+    private final PayServiceErrorCode errorCode;
 
     /** 使用既有业务错误码构造异常。 */
     public BizException(PayServiceErrorCode errorCode) {
         super(errorCode.getMessage());
-        this.code = errorCode.getCode();
+        this.errorCode = errorCode;
+    }
+
+    /** 获取业务错误码枚举。 */
+    public PayServiceErrorCode getErrorCode() {
+        return errorCode;
     }
 
     /** 获取业务错误码。 */
     public int getCode() {
-        return code;
+        return errorCode.getCode();
     }
 }

@@ -8,5 +8,9 @@
     <dependencies>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>pay-service-application</artifactId></dependency>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>pay-service-infrastructure</artifactId></dependency>
+        <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-api</artifactId></dependency>
+        <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-impl</artifactId><scope>runtime</scope></dependency>
+        <dependency><groupId>io.jsonwebtoken</groupId><artifactId>jjwt-jackson</artifactId><scope>runtime</scope></dependency>
+        <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId></dependency>
     </dependencies>
 </project>
