@@ -5,8 +5,8 @@ import lombok.Data;
 /**
  * <p> @description 登录响应。
  *
- * @author : 训练项目组
- * @date : 2026-11-29
+ * @author : 李松岩
+ * @date : 2026-12-24
  **/
 @Data
 public class LoginResponse {
@@ -14,7 +14,7 @@ public class LoginResponse {
     private String token;
     /** 账号 id */
     private Long accountId;
-    /** 用户 id（本示例与 accountId 相同） */
+    /** 当前角色的档案 ID，买家为 buyerId，卖家为 sellerId。 */
     private Long userId;
     /** BUYER / SELLER */
     private String role;

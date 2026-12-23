@@ -6,8 +6,8 @@ import lombok.Data;
 /**
  * <p> @description 登录响应 VO。
  *
- * @author : 训练项目组
- * @date : 2026-11-29
+ * @author : 李松岩
+ * @date : 2026-12-24
  **/
 @Schema(description = "登录响应")
 @Data
@@ -18,8 +18,8 @@ public class LoginResponseVO {
     /** 账号 id */
     @Schema(description = "账号 ID", example = "1")
     private Long accountId;
-    /** 用户 id */
-    @Schema(description = "用户 ID", example = "1")
+    /** 当前角色的档案 ID，买家为 buyerId，卖家为 sellerId。 */
+    @Schema(description = "角色档案 ID（BUYER 为 buyerId，SELLER 为 sellerId）", example = "23")
     private Long userId;
     /** 角色 */
     @Schema(description = "角色（BUYER / SELLER）", example = "BUYER")

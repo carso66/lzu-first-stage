@@ -138,7 +138,7 @@
 
 | 方法 | 路径 | 说明 | 鉴权 |
 |---|---|---|---|
-| POST | /api/accounts/create | 创建账号 | 是 |
+| POST | /api/accounts/create | 同时创建账号及对应角色档案，卖家须提供 shopName | 是 |
 | POST | /api/accounts/login | 密码登录 | 否 |
 | POST | /api/accounts/sms-code | 发送短信验证码（infrastructure-port 外部调用降级示例） | 否 |
 | GET | /api/accounts/{accountId} | 账号详情 | 是 |
@@ -171,7 +171,7 @@
 
 ### 8.2 Token
 
-- JWT HS256；claims：accountId、userId、role、name、exp。
+- JWT 使用 HS256，`sub` 保存 `accountId`，`userId` 保存 `buyerId`（BUYER）或 `sellerId`（SELLER）。载荷还包含 `role`、`name`、`iat` 和 `exp`。
 - 本地密钥在 bootstrap-local.yml 中配置。dev 从 Nacos 或部署环境传入，至少 32 字节。
 - TokenAbility 接口在 domain/ability/token；JwtTokenAbilityImpl 实现在 infrastructure-port/ability/token。
 - TokenInterceptor 拦截 `/api/**` 并校验 Authorization: Bearer；白名单：登录（`/api/accounts/login`）、短信验证码（`/api/accounts/sms-code`）、买家注册（`/api/buyers/register`）、卖家注册（`/api/sellers/register`）；健康检查、Swagger、H2 console 不在 `/api/**` 下默认放行。

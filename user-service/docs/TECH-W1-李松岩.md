@@ -162,10 +162,19 @@ sequenceDiagram
         alt 密码错误
             AccountController-->>Client: HTTP 401 LOGIN_FAILED
         else 密码正确
-            AccountCmdFacade->>TokenAbility: issue(UserContext)
-            AccountCmdFacade-->>AccountFacade: LoginResponse
-            AccountFacade-->>AccountController: ApiResponse
-            AccountController-->>Client: token、accountId、userId、role、name
+            alt 账号角色为 BUYER
+                AccountCmdFacade->>BuyerDomainFacade: getByAccountId(accountId)，取得 buyerId
+            else 账号角色为 SELLER
+                AccountCmdFacade->>SellerDomainFacade: getByAccountId(accountId)，取得 sellerId
+            end
+            alt 角色档案存在
+                AccountCmdFacade->>TokenAbility: issue(UserContext)，使用角色档案 ID 作为 userId
+                AccountCmdFacade-->>AccountFacade: LoginResponse
+                AccountFacade-->>AccountController: ApiResponse
+                AccountController-->>Client: token、accountId、userId、role、name
+            else 角色档案缺失
+                AccountController-->>Client: HTTP 404 BUYER_NOT_FOUND 或 SELLER_NOT_FOUND
+            end
         end
     end
 ```
@@ -264,31 +273,36 @@ sequenceDiagram
 
 ### 6.4 创建账号
 
+调用方携带有效凭证，在请求体中指定新账号的 `role`。创建卖家账号时，`shopName` 必填。账号和对应档案在同一事务内创建，均默认启用。
+
 ```mermaid
 sequenceDiagram
     actor Client as 调用方
     Client->>AccountController: POST /api/accounts/create
     AccountController->>AccountFacade: create(request)
     AccountFacade->>AccountCmdFacade: create(request)
+    AccountCmdFacade->>UserTypeEnum: from(role)
+    break 角色非法或卖家缺少店铺名称
+        AccountController-->>Client: HTTP 400 ROLE_INVALID 或 PARAM_ERROR
+    end
     AccountCmdFacade->>AccountDomainFacade: getByAccount(account)
     AccountDomainFacade->>AccountRepository: findByAccount(account)
     alt 账号已存在
         AccountController-->>Client: HTTP 409 ACCOUNT_EXISTS
     else 账号可用
         AccountCmdFacade->>PasswordAbility: encode(password)
-        AccountCmdFacade->>UserTypeEnum: from(role)
-        alt 角色非法
-            AccountController-->>Client: HTTP 400 ROLE_INVALID
-        else 角色合法
+        rect rgb(228, 237, 251)
             AccountCmdFacade->>AccountDomainFacade: create(account)
             AccountDomainFacade->>AccountRepository: save(account)
-            alt 触发账号或手机号唯一约束
-                AccountController-->>Client: HTTP 409 DUPLICATE_ACCOUNT_OR_PHONE
-            else 保存成功
-                AccountCmdFacade->>AccountConverter: toResponse，手机号脱敏
-                AccountController-->>Client: ApiResponse 包装的 AccountResponseVO
+            alt BUYER
+                AccountCmdFacade->>BuyerDomainFacade: create(buyer)
+            else SELLER
+                AccountCmdFacade->>SellerDomainFacade: create(seller)
             end
+            Note over AccountCmdFacade,AccountRepository: 账号和角色档案全部写入成功才提交，任一写入失败则回滚
         end
+        AccountCmdFacade->>AccountConverter: toResponse，手机号脱敏
+        AccountController-->>Client: ApiResponse 包装的 AccountResponseVO
     end
 ```
 
@@ -674,7 +688,7 @@ sequenceDiagram
 
 ### 8.2 Token
 
-- JWT HS256；claims：accountId、userId、role、name、exp。
+- JWT 使用 HS256，`sub` 保存 `accountId`，`userId` 保存当前角色的档案主键（`BUYER` 为 `buyerId`，`SELLER` 为 `sellerId`）。载荷还包含 `role`、`name`、`iat` 和 `exp`。登录响应中的两个 ID 与 JWT 一致。
 - 本地密钥在 bootstrap-local.yml 中配置。dev 从 Nacos 或部署环境传入，至少 32 字节。
 - TokenAbility 接口在 domain/ability/token；JwtTokenAbilityImpl 实现在 infrastructure-port/ability/token。
 - TokenInterceptor 拦截 `/api/**` 并校验 Authorization: Bearer；白名单：登录（`/api/accounts/login`）、短信验证码（`/api/accounts/sms-code`）、买家注册（`/api/buyers/register`）、卖家注册（`/api/sellers/register`）；健康检查、Swagger、H2 console 不在 `/api/**` 下默认放行。
@@ -682,7 +696,7 @@ sequenceDiagram
 
 ### 8.3 事务
 
-- 注册买家/卖家：Account 与 Buyer/Seller 同一事务；用 @Transactional。
+- 建号和买家/卖家自主注册均在 `CmdFacadeImpl` 的同一 `@Transactional` 方法内写入 Account 与 Buyer/Seller。
 - 账号已存在先查一次，DB 唯一索引兜底。
 - 不做分布式事务；本服务只有一个库。
 
@@ -745,7 +759,7 @@ sequenceDiagram
 ## 10. 测试
 
 - 单元：PasswordAbility、TokenAbility、AccountDomainService。
-- 集成：注册买家（账号+买家落库）、登录成功/失败、token 拦截、分页。
+- 集成：验证建号与自主注册的账号、档案落库，验证建号档案写入失败时回滚，并使用账号 ID 与角色档案 ID 不同的数据核对登录响应和 JWT。覆盖登录失败、Token 拦截与分页。
 - 覆盖率：第一阶段目标行 70%/分支 50%，收口 80%/60%。
 - 一条命令：mvn test。
 
