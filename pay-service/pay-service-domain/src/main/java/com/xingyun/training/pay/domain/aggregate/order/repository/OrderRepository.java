@@ -23,14 +23,17 @@ public interface OrderRepository {
     /** 在调用方事务内按订单号和账号锁定主记录，无匹配时返回 Optional.empty()。 */
     Optional<Order> findByOrderNoAndAccountIdForUpdate(String orderNo, Long accountId);
 
+    /** 在模拟回调事务内按订单号锁定主记录，无匹配时返回 Optional.empty()。 */
+    Optional<Order> findByOrderNoForUpdate(String orderNo);
+
     /** 按账号及可选状态分页，按创建时间和主键倒序，批量回填明细，空页返回空列表。 */
     PageResult<Order> page(Long accountId, int page, int size, OrderStatusEnum status);
 
     /** 仅新增订单及全部明细，回填自增主键，由调用方保证本地事务。 */
     Order save(Order order);
 
-    /** 按订单号、账号及 CREATED 条件更新为 PAID，更新毫秒时间，返回实际影响行数。 */
-    int markPaid(String orderNo, Long accountId, Long updatedAt);
+    /** 按订单号及 CREATED 条件更新为 PAID，更新毫秒时间，返回实际影响行数。 */
+    int markPaid(String orderNo, Long updatedAt);
 
     /** 按订单号、账号及 CREATED 条件更新为 CANCELLED，同时将回补置 PENDING，返回影响行数。 */
     int cancel(String orderNo, Long accountId, Long updatedAt);
