@@ -19,7 +19,7 @@ CREATE TABLE order_item (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_no VARCHAR(64) NOT NULL,
     sku_id BIGINT NOT NULL,
-    product_name VARCHAR(128),
+    product_name VARCHAR(128) NOT NULL,
     price BIGINT NOT NULL,
     quantity INT NOT NULL,
     amount BIGINT NOT NULL,
