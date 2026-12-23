@@ -6,12 +6,13 @@
 
 基线 `user-service` 登录 Token 的 `sub` 与 `userId` 均为 `accountId`，不等于 `buyerId`。方案在 user-service 新增只读内部接口 `GET /internal/buyers/current`（透传 Bearer，校验 `role = BUYER` 且账号、买家均启用），pay-service 通过 `UserAbility.currentBuyer()` 取当前 `buyerId`；不改登录响应与 JWT claim。该改动需评审确认，单独提交、单独回归。
 
-商品服务当前只有 `GET /internal/skus/{skuId}` 与 `POST /internal/skus/{skuId}/deduct`，没有库存回补接口，且 `deduct` 非幂等。本轮不改商品服务：落单失败或扣减中途失败只记录结构化 `ERROR` 告警并人工对账，取消订单选修不交付。
+商品服务当前只有 `GET /internal/skus/{skuId}` 与 `POST /internal/skus/{skuId}/deduct`，没有回补接口，且 `deduct` 非幂等。为支持失败补偿与安全重试，设计在 product-service 新增两个幂等内部接口：`POST /internal/skus/{skuId}/deduct`（请求增加 `bizNo`）与 `POST /internal/skus/{skuId}/restore`，用 `stock_change_log` 的唯一索引保证同一 `bizNo + skuId + 操作类型` 只生效一次；pay-service 在扣减部分失败或落单失败时调用 `restore`，回补仍失败则写入本地补偿任务并由定时任务重试。product-service 的该改动与 user-service 的当前买家接口一样，需要评审确认并单独回归。
 
 ## 1. 范围与依赖
 
 - 服务：`pay-service`（8083，`mall_trade`）；依赖 `user-service`（8081）与 `product-service`（8082）。
-- 覆盖：多 SKU 下单（服务端计价、商品快照、扣库存）、订单详情/分页、发起支付、支付查询、`mock-success`、订单/支付双状态机、支付幂等、跨服务部分失败告警。
+- 覆盖：多 SKU 下单（服务端计价、商品快照、扣库存）、订单详情/分页、发起支付、支付查询、`mock-success`、订单/支付双状态机、支付幂等、库存扣减/回补幂等、部分失败补偿与重试。
+- 跨服务改动：user-service 新增 `GET /internal/buyers/current`；product-service 的 `deduct` 增加 `bizNo` 幂等参数并新增幂等 `restore` 接口；两者均需评审确认、单独回归。
 - 基于现有七模块骨架增量实现，不改变对外路径与契约字段。
 
 ## 2. 术语
@@ -24,13 +25,14 @@
 | 商品快照 | 下单瞬间固化的 `productName`、`price`；后续改价/改名/下架不影响历史订单 |
 | 幂等 | 重复点击或重复回调时最终业务状态一致，不重复建单、不重复扣款、不重复改状态 |
 | 服务端计价 | 订单金额只由服务端按实时 SKU 单价 × 数量求和，请求不接收也不信任任何前端金额 |
-| 跨服务补偿 | 远程扣库存已提交而本地落单失败时，主动回补库存或输出明确告警，避免账实不一致 |
+| 跨服务补偿 | 远程扣库存已提交而本地落单失败时，调用商品侧幂等回补接口退还库存；回补失败写入补偿任务重试 |
+| 库存变更幂等 | 同一 `bizNo + skuId + 操作类型` 的扣减或回补只生效一次，重复请求返回首次成功结果 |
 
 ## 3. 需求与范围
 
 依据 [PRD](PRD.md) 与 [W3 课件](../../course/weeks/W3-支付域与交易闭环.md)：
 
-- **做**：多 SKU 下单（买家启用校验、SKU 上架/库存校验、服务端计价、快照、扣库存）；订单详情与买家分页；发起支付（复用 `INIT` 单、唯一索引兜底）；支付查询；`mock-success` 幂等回调并联动订单转 `PAID`；订单/支付双状态机；落单失败告警与人工对账；取消未支付订单（选修）。
+- **做**：多 SKU 下单（买家启用校验、SKU 上架/库存校验、服务端计价、快照、扣库存）；订单详情与买家分页；发起支付（复用 `INIT` 单、唯一索引兜底）；支付查询；`mock-success` 幂等回调并联动订单转 `PAID`；订单/支付双状态机；库存回补与补偿任务；取消未支付订单（选修）。
 - **不做**：真实第三方支付渠道、退款、售后、分账结算、履约物流、优惠券、多币种/对账、Seata 分布式事务、RocketMQ、Redis 分布式锁。
 
 ### 3.1 对外接口清单（全部需 Bearer Token）
@@ -43,7 +45,9 @@
 | `POST` | `/api/payments` | 发起支付（复用 `INIT` 单 + 唯一索引防重） | 400 / 401 / 403 / 404 / 409 |
 | `GET` | `/api/payments/{paymentNo}` | 支付单查询（仅订单归属买家） | 401 / 403 / 404 |
 | `POST` | `/api/payments/{paymentNo}/mock-success` | 模拟支付成功（幂等回调 + 订单转 `PAID`） | 401 / 403 / 404 / 409 |
-| `POST` | `/api/orders/{orderNo}/cancel` | 取消未支付订单（选修，本轮不实现） | 401 / 403 / 404 / 409 |
+| `POST` | `/api/orders/{orderNo}/cancel` | 取消未支付订单（选修，具备回补接口后可实现） | 401 / 403 / 404 / 409 / 503 |
+
+内部回调（不对外暴露，供渠道/测试使用）：`POST /internal/payments/{paymentNo}/callback`，请求体 `{ "status": "SUCCESS" | "FAILED" }`，与 `mock-success` 共用同一回调处理器。
 
 ### 3.2 错误码与 HTTP 映射
 
@@ -58,7 +62,7 @@
 | 404 | NOT_FOUND | 通用资源不存在 | 404 |
 | 409 | CONFLICT | 通用冲突（如唯一键冲突兜底） | 409 |
 | 500 | INTERNAL_ERROR | 系统异常（含落单异常） | 500 |
-| 503 | SERVICE_UNAVAILABLE | 下游 user/product 服务无实例、超时、连接失败或不可用 | 503 |
+| 503 | SERVICE_UNAVAILABLE | 下游 user/product 服务或支付渠道查询无实例、超时、连接失败或不可用 | 503 |
 | 5001 | ORDER_NOT_FOUND | 订单不存在 | 404 |
 | 5101 | PAYMENT_NOT_FOUND | 支付单不存在 | 404 |
 | 5102 | STOCK_NOT_ENOUGH | 库存不足（商品侧 4202 映射） | 409 |
@@ -104,12 +108,15 @@ stateDiagram-v2
 stateDiagram-v2
     state "支付状态机 (PaymentStatus)" as PaySM {
         [*] --> INIT: 发起支付
-        INIT --> SUCCESS: mock-success 回调成功
-        INIT --> FAILED: 支付失败
+        INIT --> SUCCESS: 回调/主动查询确认成功
+        INIT --> FAILED: 回调/主动查询确认失败
+        FAILED --> SUCCESS: 对账修正（仅主动查询确认成功）
         SUCCESS --> [*]
         FAILED --> [*]
     }
 ```
+
+`FAILED -> SUCCESS` 只允许在“矛盾回调 + 主动查询确认平台终态为 SUCCESS”时触发，并写入对账日志；正常回调不执行该流转。`SUCCESS` 不自动回退，若主动查询返回 FAILED，保留本地 SUCCESS 并记录对账异常，人工处理。
 
 ### 4.3 静态 DomainService 纯函数
 
@@ -129,7 +136,7 @@ public static void assertCanMockSuccess(Payment payment) {
 }
 ```
 
-状态/错误码矩阵（所有非法流转保持原状态不变并返回 409；`5104` 表示订单/支付单自身状态不允许，`5103` 表示该订单已有不可复用的支付单）：
+状态/错误码矩阵（正常状态机非法流转保持原状态并返回 409；矛盾回调先主动查询渠道终态，`FAILED -> SUCCESS` 仅在对账确认后发生）：
 
 | 操作 | 当前状态 | 结果 |
 |---|---|---|
@@ -139,12 +146,15 @@ public static void assertCanMockSuccess(Payment payment) {
 | 发起支付 | 订单 `CREATED` 且已有 `FAILED` 支付单 | `DUPLICATE_PAY(5103)` / 409（唯一索引保证不能新建第二条） |
 | 发起支付 | 订单 `PAID` | `INVALID_STATUS(5104)` / 409 |
 | 发起支付 | 订单 `CANCELLED` | `INVALID_STATUS(5104)` / 409 |
-| `mock-success` | 支付单 `INIT` + 订单 `CREATED` | 支付单 `SUCCESS`，订单同步 `PAID` |
-| `mock-success` | 支付单 `SUCCESS` | 幂等返回成功，不重复更新 |
-| `mock-success` | 支付单 `FAILED` | `INVALID_STATUS(5104)` / 409 |
-| `mock-success` | 支付单 `INIT` 但订单非 `CREATED` | `INVALID_STATUS(5104)` / 409，事务回滚 |
-| 取消订单（选修，本轮不实现） | 订单 `CREATED` | 订单 `CANCELLED`（需商品侧回补接口，默认不交付） |
-| 取消订单（选修，本轮不实现） | 订单 `PAID` / `CANCELLED` | `INVALID_STATUS(5104)` / 409 |
+| 回调 | 支付单 `INIT`，通知 `SUCCESS` | 支付单 `SUCCESS`，订单同步 `PAID` |
+| 回调 | 支付单 `INIT`，通知 `FAILED` | 支付单 `FAILED`，订单保持 `CREATED` |
+| 回调 | 支付单 `SUCCESS`，通知 `SUCCESS` | 幂等返回成功，不重复更新 |
+| 回调 | 支付单 `FAILED`，通知 `FAILED` | 幂等返回失败 |
+| 回调 | 支付单 `FAILED`，通知 `SUCCESS` | 主动查询；查询 `SUCCESS` 则对账修正为 `SUCCESS` + 订单 `PAID`；查询 `FAILED` 返回 409 `INVALID_STATUS(5104)` |
+| 回调 | 支付单 `SUCCESS`，通知 `FAILED` | 主动查询；查询 `SUCCESS` 保持；查询 `FAILED` 不回退订单，返回 409 并记录对账异常 |
+| 回调 | 支付单 `INIT` 但订单非 `CREATED` | `INVALID_STATUS(5104)` / 409，事务回滚 |
+| 取消订单（选修） | 订单 `CREATED` | 订单 `CANCELLED` + 调用幂等 `restore` 回补库存 |
+| 取消订单（选修） | 订单 `PAID` / `CANCELLED` | `INVALID_STATUS(5104)` / 409 |
 
 ### 4.4 服务端计价与商品快照
 
@@ -153,7 +163,50 @@ public static void assertCanMockSuccess(Payment payment) {
 - 对每个 SKU 调用商品服务内部查询获取 `price`、`productStatus`、`status`、`stock`、`available`：
   - `productStatus != ON` 或 `status != 1` 或 `available != true` 或 `stock < quantity` 均为不可售；不存在/不可售按业务规则拒绝，库存不足返回 `STOCK_NOT_ENOUGH(5102)` / 409。
 - `itemAmount = price * quantity`，`orderAmount = Σ itemAmount`；将 `productName`、`price`、`quantity`、`amount` 写入 `OrderItem` 快照。`productName` 取 `GET /api/products/{id}` 返回的 `name`（同一 `productId` 在单次下单内缓存复用），只存商品名、不拼接规格；详情 404 时降级为 `sku.spec`，`name` 超过 `order_item.product_name` 的 128 字符时返回 `PARAM_ERROR(400)`，不静默截断。后续商品改价、改名或下架，订单详情只读快照，不回查商品服务最新数据。
+- 订单号在调用商品服务前生成，并作为 `bizNo` 传给 `deductStock` / `restoreStock`；同一 `bizNo + skuId` 的扣减和回补在商品侧幂等，重复调用不重复变更库存。
 - 订单号/支付单号由服务端生成（如 `ORD`/`PAY` + 时间戳 + 随机段），数据库唯一索引兜底碰撞；`idempotentKey` 固定为对应 `orderNo`（用于审计与排查，支付防重主约束仍是 `uk_payment_order(order_no)`）。
+
+### 4.5 支付回调与矛盾通知对账
+
+统一回调处理器 `PaymentCallbackCmdFacade.handle(paymentNo, notifiedStatus)`，`mock-success` 与内部回调共用。
+
+| 本地状态 | 通知状态 | 处理 |
+|---|---|---|
+| `INIT` | `SUCCESS` / `FAILED` | 条件更新 `INIT -> 通知状态`；`SUCCESS` 同事务将订单 `CREATED -> PAID` |
+| `SUCCESS` | `SUCCESS` | 幂等返回成功 |
+| `FAILED` | `FAILED` | 幂等返回失败 |
+| `SUCCESS` | `FAILED` | 矛盾通知：主动调用 `PaymentChannelAbility.query(paymentNo)` 查询平台终态 |
+| `FAILED` | `SUCCESS` | 矛盾通知：同上 |
+
+矛盾处理规则：
+
+1. 主动查询在本地事务外执行，避免远程调用占用数据库连接。
+2. 查询终态 `SUCCESS`：本地 `FAILED` 时执行对账修正 `FAILED -> SUCCESS`，并将订单 `CREATED -> PAID`；本地 `SUCCESS` 保持不变；写对账日志。
+3. 查询终态 `FAILED`：本地 `FAILED` 保持不变；本地 `SUCCESS` 不自动回退订单，记录 `ERROR` 对账异常并返回 409。
+4. 查询超时/不可用：保持本地状态，记录 `QUERY_FAILED`，返回 503，由渠道重试。
+5. 并发回调：状态更新使用 `WHERE status = 期望值` 条件更新；影响行数为 0 时重查，再按上表幂等处理。
+
+### 4.6 库存扣减与回补幂等
+
+商品侧新增 `stock_change_log`，唯一索引 `uk_stock_change(biz_no, sku_id, change_type)`；日志行只与库存变更在同一个商品库本地事务内提交。
+
+扣减 `deductStock(bizNo, skuId, quantity)`：
+
+1. 插入 `(bizNo, skuId, DEDUCT, quantity)`；唯一键冲突时查询原记录：数量一致返回成功，数量不一致返回 409。
+2. 条件更新 `stock = stock - quantity`，要求 SKU 启用、商品 `ON`、`stock >= quantity`；影响行数为 0 时返回 4202/4201，事务回滚，日志不落库。
+3. 成功提交；重复调用直接返回成功，不重复扣减。
+
+回补 `restoreStock(bizNo, skuId, quantity)`：
+
+1. 插入 `(bizNo, skuId, RESTORE, quantity)`；重复或数量不一致按扣减同样规则处理。
+2. 更新 `stock = stock + quantity`，不校验商品上下架和 SKU 启停；历史订单取消或失败补偿即使已下架也应归还库存。
+3. 成功提交；重复调用不重复加库存。
+
+pay-service 补偿：
+
+- 下单过程中记录已成功扣减的 `deducted` 列表；部分 SKU 扣减失败或落单失败时，逆序调用 `restoreStock(orderNo, skuId, quantity)`。
+- 回补失败写入 `stock_compensation_task`，使用 `REQUIRES_NEW` 独立事务提交，状态 `PENDING`；定时任务用同一 `orderNo` 重试，达到重试上限置 `FAILED` 并告警。
+- 商品侧幂等保证定时任务重复调用不会重复回补。
 
 ## 5. 分层结构与关键类
 
@@ -166,28 +219,29 @@ pay-service
 ├── pay-service-domain        零 Spring/零 MyBatis：model(order,payment,BaseEntity) + service(静态规则) + repository 接口 + ability 端口 + valueobject
 ├── pay-service-application   controller + domain.request/response VO + converter(静态 INSTANCE) + facade/impl + facade/cmd + facade/query + facade/domain + config + security
 ├── pay-service-infrastructure MyBatis-Plus：PO/Mapper/POConverter/RepositoryImpl + JwtTokenService
-├── pay-service-infrastructure-port UserProxy/UserAbilityImpl、ProductProxy/ProductAbilityImpl、Feign RequestInterceptor、OpenFeign 配置
-└── pay-service-server        启动类(@EnableFeignClients) + application*.yml + schema.sql + OpenAPI 配置
+├── pay-service-infrastructure-port UserProxy/ProductProxy、PaymentChannelProxy、Ability 实现、Feign 配置
+└── pay-service-server        启动类(@EnableFeignClients/@EnableScheduling) + application*.yml + schema.sql + OpenAPI 配置
 ```
 
 | 层 | 关键类 | 职责 |
 |---|---|---|
 | Controller | `OrderController` / `PaymentController` | 仅接收 `RequestVO`、`@Valid` 校验、调用 Facade、`ResponseVO` 输出；不直接复用 client `Request/Response` 作为 HTTP 出入参 |
 | Facade | `OrderFacadeImpl` / `PaymentFacadeImpl`（仅 `@Service`） | 实现 client 契约接口，做参数/响应包装与门面编排，**不再挂 `@RestController`** |
-| CmdFacade | `OrderCmdFacadeImpl` / `PaymentCmdFacadeImpl` | 写用例编排：远程能力调用、失败告警、幂等与条件更新；写方法统一 `@Transactional(rollbackFor = Exception.class)` |
+| CmdFacade | `OrderCmdFacadeImpl` / `PaymentCmdFacadeImpl` / `PaymentCallbackCmdFacade` | 写用例编排：远程能力调用、库存补偿、回调对账、幂等与条件更新；写方法统一 `@Transactional(rollbackFor = Exception.class)` |
 | QueryFacade | `OrderQueryFacadeImpl` / `PaymentQueryFacadeImpl` | 订单详情（含快照）、买家分页（状态/分页校验）、支付单查询与归属校验 |
 | DomainFacade | `OrderDomainFacadeImpl` / `PaymentDomainFacadeImpl` | 每门面只操作一个聚合：仓储解包、状态机调用、条件流转、持久化；必要时暴露事务方法 |
-| DomainService | `OrderDomainService` / `PaymentDomainService` | 纯静态：计价、快照构建、数量校验、状态流转与幂等键规则 |
+| DomainService | `OrderDomainService` / `PaymentDomainService` | 纯静态：计价、快照构建、数量校验、状态流转、回调终态判定与幂等键规则 |
 | Converter | `OrderRequestConverter` / `OrderVOConverter` / `PaymentRequestConverter` / `PaymentVOConverter` / `OrderPOConverter` / `PaymentPOConverter` | MapStruct `@Mapper(builder = @Builder(disableBuilder = true))` + `INSTANCE = Mappers.getMapper(...)`；禁止 Spring 注入、手写替代转换器 |
-| Repository | `OrderRepositoryImpl` / `PaymentRepositoryImpl` | 单表 Mapper 读写；订单主+明细同事务插入与组装查询；条件状态更新返回影响行数；分页查询用 MyBatis-Plus 分页插件 |
-| Ability | `UserAbility` / `UserAbilityImpl`、`ProductAbility` / `ProductAbilityImpl` | 接口在 `domain/ability`，实现与 Feign Proxy 在 `infrastructure-port`；领域/应用不直接依赖 Feign/HTTP |
+| Repository | `OrderRepositoryImpl` / `PaymentRepositoryImpl` / `StockCompensationTaskRepositoryImpl` | 单表 Mapper 读写；订单主+明细同事务插入与组装查询；条件状态更新返回影响行数；补偿任务分页重试 |
+| Ability | `UserAbility`、`ProductAbility`、`PaymentChannelAbility` | `currentBuyer()`；`deductStock(bizNo, skuId, qty)` / `restoreStock(bizNo, skuId, qty)`；`query(paymentNo)` 查询渠道终态；实现与 Proxy 在 `infrastructure-port` |
+| Compensation | `StockCompensationService` / `StockCompensationRetryJob` | 回补失败落任务（`REQUIRES_NEW`）、定时重试、超过上限告警；重试使用同一 `orderNo` |
 | Security/Config | `TokenInterceptor` / `UserContext` / `GlobalExceptionHandler` / `WebMvcConfig` / `OpenApiConfig` / `UserFeignConfiguration` | Token 解析与清理、异常映射、Swagger Bearer 安全配置、Feign Token 透传与超时 |
 
 **分层红线**：
 
 - `domain` 零 Spring/MyBatis；VO/Request/Domain/PO 不混用；Controller 不做业务逻辑，DomainFacade 不接收 Request/Response/VO/PO。
 - 同层不互调；Controller 只调用 Facade；Cmd/Query 通过 DomainFacade/Ability 访问仓储与远程能力。
-- 事务约定：写操作用例在 `CmdFacadeImpl` 的写编排方法上声明 `@Transactional(rollbackFor = Exception.class)`；`OrderCmdFacadeImpl.create` 的事务只保证 `mall_trade` 的 `orders` / `order_item` 原子提交或回滚，**不能回滚已 COMMIT 的远程扣库存**，失败按 7.7 只打 ERROR 告警。`OrderDomainFacadeImpl.save`、`PaymentDomainFacadeImpl` 的状态流转作为被调用方加入当前事务，不重复声明独立事务；禁止同类 `this.xxx()` 自调用绕过代理。支付创建/`mock-success` 按 `PaymentCmdFacadeImpl` 本地事务执行。
+- 事务约定：写操作用例在 `CmdFacadeImpl` 的写编排方法上声明 `@Transactional(rollbackFor = Exception.class)`；`OrderCmdFacadeImpl.create` 的事务只保证 `mall_trade` 的 `orders` / `order_item` 原子提交或回滚，**不能回滚已 COMMIT 的远程扣库存**，失败按 7.7 调用幂等 `restore` 并落补偿任务。`OrderDomainFacadeImpl.save`、`PaymentDomainFacadeImpl` 的状态流转作为被调用方加入当前事务，不重复声明独立事务；禁止同类 `this.xxx()` 自调用绕过代理。支付创建/回调按 `PaymentCmdFacadeImpl` 本地事务执行。
 
 ## 6. 表结构与持久化
 
@@ -230,6 +284,48 @@ pay-service
 | idempotent_key | varchar(128) | 幂等键，保存为对应 `orderNo`，用于审计追踪 |
 | created_at / updated_at / version | bigint / bigint / int | 审计与版本 |
 
+### stock_change_log（product-service）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | bigint | 主键自增 |
+| biz_no | varchar(64) | 业务幂等键，下单场景使用 `orderNo` |
+| sku_id | bigint | SKU ID |
+| change_type | varchar(16) | `DEDUCT` / `RESTORE` |
+| quantity | int | 变更数量，`>= 1` |
+| created_at | bigint | 创建时间（毫秒） |
+
+唯一索引：`uk_stock_change(biz_no, sku_id, change_type)`；同一业务单同一 SKU 的扣减、回补各只允许成功一次。日志行与库存更新在同一商品库事务内提交。
+
+### payment_callback_log（pay-service）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | bigint | 主键自增 |
+| payment_no | varchar(64) | 支付单号 |
+| notified_status | varchar(16) | 回调通知状态：`SUCCESS` / `FAILED` |
+| local_status_before | varchar(16) | 处理前本地状态 |
+| query_status | varchar(16) | 主动查询返回的渠道终态，可空 |
+| result | varchar(32) | `APPLIED` / `IDEMPOTENT` / `RECONCILED` / `CONFLICT` / `QUERY_FAILED` |
+| created_at | bigint | 创建时间（毫秒） |
+
+### stock_compensation_task（pay-service）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | bigint | 主键自增 |
+| order_no | varchar(64) | 订单号，同时作为回补 `bizNo` |
+| sku_id | bigint | SKU ID |
+| quantity | int | 待回补数量 |
+| scene | varchar(32) | `PARTIAL_DEDUCT_FAIL` / `ORDER_SAVE_FAIL` / `CANCEL` |
+| status | varchar(16) | `PENDING` / `SUCCESS` / `FAILED` |
+| retry_count | int | 已重试次数 |
+| next_retry_at | bigint | 下次重试时间（毫秒） |
+| last_error | varchar(512) | 最近一次失败原因 |
+| created_at / updated_at / version | bigint / bigint / int | 审计与版本 |
+
+唯一索引：`uk_stock_comp(order_no, sku_id)`；同一订单同一 SKU 只保留一条补偿任务。
+
 持久化要点：
 
 - 修改订单/支付状态不得整对象覆盖写回；使用语义化条件更新：
@@ -237,6 +333,9 @@ pay-service
   - `UPDATE orders SET status = 'PAID', updated_at = ? WHERE order_no = ? AND status = 'CREATED'`
   - 取消：`UPDATE orders SET status = 'CANCELLED', updated_at = ? WHERE order_no = ? AND buyer_id = ? AND status = 'CREATED'`
 - 条件更新返回 `int` 影响行数；影响行数 `0` 时重新查询区分“已被并发流转为终态（幂等/冲突）”与“记录不存在”，不得静默当作成功。
+- 回调对账：`payment_callback_log` 记录每次通知；对账修正 `FAILED -> SUCCESS` 仍用条件更新，且同时写 `RECONCILED` 结果。
+- 补偿任务：回补失败以 `REQUIRES_NEW` 写入 `stock_compensation_task`，定时任务按 `next_retry_at` 取 `PENDING` 记录重试；成功后置 `SUCCESS`，超过上限置 `FAILED` 并告警。
+- 商品侧 `stock_change_log` 与库存更新在 product-service 的 `schema.sql` / 本地事务内实现，pay-service 不直接读写商品库。
 - `OrderDomainFacadeImpl.save(order)` 在 `OrderCmdFacadeImpl.create` 的事务内插入 `orders` 与全部 `order_item`，任一明细插入失败整单回滚，禁止残留半截订单。
 - 订单分页按 `created_at DESC, id DESC` 稳定排序；`status` 非法值返回 400，`page >= 1`、`1 <= size <= 100`，越界返回 400。
 - H2（`MODE=MySQL`）与 MySQL 下条件更新/唯一索引行为需一致；`schema.sql` 保留每次启动重建的简化方式，MySQL 环境通过 `application-mysql.yml` 关闭初始化脚本。
@@ -260,10 +359,10 @@ flowchart TD
     F -->|SKU 不存在 / 非 ON / 禁用| X400S["400 PARAM_ERROR，不扣库存、不落单"]
     F -->|库存不足| X5102["409 STOCK_NOT_ENOUGH"]
     F -->|全部可售| G["服务端计价 Σ(price×qty) + 构建商品快照"]
-    G --> H["逐个调用内部扣库存（条件更新）"]
-    H -->|任一失败或下游不可用| H1["不落单；对已扣成功 SKU 打 ERROR 补偿告警，不自动回补"]
-    H -->|全部成功| I["独立本地事务写 orders + order_item"]
-    I -->|落单异常| I1["本地事务回滚 + 对已扣 SKU 打 ERROR 告警；返回 500"]
+    G --> H["逐个调用内部扣库存（bizNo=orderNo，条件更新 + 幂等日志）"]
+    H -->|任一失败或下游不可用| H1["不落单；逆序调用 restore 回补已扣 SKU；回补失败写补偿任务并告警"]
+    H -->|全部成功| I["本地事务写 orders + order_item"]
+    I -->|落单异常| I1["本地事务回滚；逆序 restore 全部已扣 SKU；失败写补偿任务；返回 500"]
     I -->|成功| OK["200 返回 OrderResponse（CREATED）"]
 ```
 
@@ -398,25 +497,36 @@ sequenceDiagram
     participant OrderRepo as OrderRepository
 
     loop 每个 SKU 依次扣库存
-        Cmd->>ProdA: deductStock(skuId, quantity)
-        ProdA->>ProdP: POST /internal/skus/{skuId}/deduct
-        ProdP->>ProdS: 单条条件 UPDATE（ON + SKU启用 + 库存足够）
+        Cmd->>ProdA: deductStock(orderNo, skuId, quantity)
+        ProdA->>ProdP: POST /internal/skus/{skuId}/deduct {bizNo, quantity}
+        ProdP->>ProdS: 幂等日志 + 条件 UPDATE（ON + SKU启用 + 库存足够）
         alt 任一 SKU 扣减失败
             ProdS-->>ProdP: 409/4202 或 404/4201
             ProdP-->>Cmd: BizException
-            Note over Cmd: 补偿边界：不调用任何回补接口
-            Cmd->>Cmd: 对已扣成功 SKU 打结构化 ERROR 告警<br/>（orderNo/skuId/quantity/原因）
+            Note over Cmd: 逆序回补已成功扣减的 SKU
+            loop 已扣列表（逆序）
+                Cmd->>ProdA: restoreStock(orderNo, skuId, quantity)
+                ProdA->>ProdP: POST /internal/skus/{skuId}/restore {bizNo, quantity}
+                ProdP->>ProdS: 幂等日志 + stock += quantity
+                alt 回补失败
+                    Cmd->>Cmd: 写入 stock_compensation_task(PENDING) + ERROR
+                end
+            end
             Cmd-->>Cmd: 原错误上抛；终止循环，orders/order_item 无写入
         end
     end
-    Note over Cmd,OrderRepo: 补偿边界：商品库存已 COMMIT；本地事务只能回滚 mall_trade，不能回滚远程扣减
+    Note over Cmd,OrderRepo: 补偿边界：商品库存已 COMMIT；本地事务只能回滚 mall_trade
     Cmd->>OrderDF: save(order)（加入 create 事务）
     OrderDF->>OrderRepo: 同一本地事务插入 orders + order_item 快照
     alt 本地落单异常
         OrderRepo-->>OrderDF: 异常，本地事务回滚
         OrderDF-->>Cmd: 异常向上抛出
-        Note over Cmd,ProdA: 本地事务无法回滚远程已提交库存
-        Cmd->>Cmd: 对全部已扣 SKU 打 ERROR 补偿告警，不自动回补
+        loop 全部已扣 SKU（逆序）
+            Cmd->>ProdA: restoreStock(orderNo, skuId, quantity)
+            alt 回补失败
+                Cmd->>Cmd: 写入 stock_compensation_task(PENDING) + ERROR
+            end
+        end
         Cmd-->>Cmd: 返回 500 INTERNAL_ERROR
     else 落单成功
         OrderRepo-->>OrderDF: 已保存 Order（CREATED）
@@ -454,67 +564,89 @@ sequenceDiagram
 |---|---|---|
 | 1. 查询复用未支付单 | 买家连点两次 `POST /api/payments` | 先按 `orderNo` 查支付单：`INIT` 直接返回同一 `paymentNo`；`SUCCESS`/`FAILED` 抛 `DUPLICATE_PAY(5103)`；订单 `PAID/CANCELLED` 由状态机返回 `INVALID_STATUS(5104)` |
 | 2. 数据库唯一索引兜底 | 高并发两请求同时“查无记录” | `payment` 表 `uk_payment_order(order_no)` 保证最多一条；插入捕获 `DuplicateKeyException` 后重查按防线 1 语义返回复用或 409 |
-| 3. 条件状态流转 | 重复/并发 `mock-success` 回调 | `UPDATE payment ... WHERE status='INIT'` 影响行数 `==1` 后，同事务条件更新订单 `WHERE status='CREATED'`；影响行数异常则回滚 |
+| 3. 条件状态流转 | 重复/并发/矛盾回调 | `UPDATE payment ... WHERE status='INIT'` 影响行数 `==1` 后，同事务条件更新订单 `WHERE status='CREATED'`；终态矛盾时主动查询渠道终态再对账 |
 
 `POST /api/payments` 只读取订单金额，不接受外部金额；`channel` 仅记录/忽略（模拟渠道），不得影响金额；支付单状态初始为 `INIT`，`idempotentKey = orderNo`。
 
-### 7.5 `mock-success` 幂等回调
+### 7.5 支付回调、幂等与矛盾通知对账
+
+`mock-success` 与内部回调共用 `PaymentCallbackCmdFacade.handle(paymentNo, notifiedStatus)`；每次回调先写 `payment_callback_log`。
 
 ```mermaid
 sequenceDiagram
-    actor Buyer as 买家
+    actor Caller as 渠道/买家
     participant Ctrl as PaymentController
-    participant Cmd as PaymentCmdFacadeImpl
-    participant PayDF as PaymentDomainFacadeImpl
-    participant OrdDF as OrderDomainFacadeImpl
+    participant Callback as PaymentCallbackCmdFacade
     participant PayRepo as PaymentRepository
     participant OrdRepo as OrderRepository
 
-    Buyer->>Ctrl: POST /api/payments/{paymentNo}/mock-success
-    Ctrl->>Cmd: mockSuccess(paymentNo, buyerId)
-    Cmd->>PayDF: findByPaymentNo(paymentNo)
+    Caller->>Ctrl: POST mock-success 或 /internal/payments/{paymentNo}/callback
+    Ctrl->>Callback: handle(paymentNo, notifiedStatus)
+    Callback->>PayRepo: 查询 payment 并写回调日志
     alt 支付单不存在
-        PayDF-->>Cmd: BizException(PAYMENT_NOT_FOUND)
-        Cmd-->>Buyer: 404 5101
-    else 支付单已 SUCCESS
-        PayDF-->>Cmd: 直接幂等返回 PaymentResponse(SUCCESS)
-        Cmd-->>Buyer: 200 成功，不重复写库
-    else 支付单 FAILED
-        Cmd-->>Buyer: 409 INVALID_STATUS(5104)
+        Callback-->>Caller: 404 PAYMENT_NOT_FOUND(5101)
     else 支付单 INIT
-        Cmd->>OrdDF: findByOrderNo(orderNo) + 归属校验 + OrderDomainService.assertCanPay
-        alt 订单非 CREATED 或非本人
-            Cmd-->>Buyer: 409 5104 或 403
-        else 订单合法
-            Note over Cmd,OrdRepo: 同一本地事务（仅 mall_trade）
-            Cmd->>PayRepo: 条件更新 payment INIT -> SUCCESS
-            alt 影响行数 == 0（并发已流转）
-                Cmd->>PayRepo: 重查；SUCCESS 幂等返回，FAILED 冲突
-            else 影响行数 == 1
-                Cmd->>OrdRepo: 条件更新 orders CREATED -> PAID
-                alt 影响行数 == 0
-                    Cmd-->>Buyer: 抛 INVALID_STATUS，事务回滚支付单更新
-                else 影响行数 == 1
-                    Cmd-->>Buyer: 200 PaymentResponse(SUCCESS)
-                end
-            end
+        Note over Callback,OrdRepo: 同一本地事务
+        Callback->>PayRepo: 条件更新 INIT -> notifiedStatus
+        alt 通知 SUCCESS
+            Callback->>OrdRepo: 条件更新 orders CREATED -> PAID
         end
+        Callback-->>Caller: 200 PaymentResponse(终态)
+    else 通知状态与本地终态一致
+        Callback-->>Caller: 幂等返回当前状态
+    else 通知状态与本地终态矛盾
+        Note over Callback: 进入 7.5.1 主动查询对账
     end
 ```
+
+<a id="seq-callback"></a>
+#### 7.5.1 矛盾通知主动查询
+
+```mermaid
+sequenceDiagram
+    participant Callback as PaymentCallbackCmdFacade
+    participant ChannelA as PaymentChannelAbility
+    participant PayRepo as PaymentRepository
+    participant OrdRepo as OrderRepository
+
+    Callback->>ChannelA: query(paymentNo)（本地事务外）
+    alt 查询 SUCCESS
+        alt 本地 FAILED
+            Callback->>PayRepo: 条件更新 FAILED -> SUCCESS（对账修正）
+            Callback->>OrdRepo: 条件更新 orders CREATED -> PAID
+        else 本地 SUCCESS
+            Note over Callback: 保持 SUCCESS
+        end
+        Callback-->>Callback: 写 RECONCILED 日志，返回 200
+    else 查询 FAILED
+        alt 本地 FAILED
+            Note over Callback: 保持 FAILED
+        else 本地 SUCCESS
+            Callback-->>Callback: 不回退订单，写 ERROR 对账异常，返回 409
+        end
+    else 查询超时/不可用
+        Callback-->>Callback: 保持本地状态，写 QUERY_FAILED，返回 503
+    end
+```
+
+- 对账修正只允许 `FAILED -> SUCCESS`，且必须由主动查询确认；正常回调不执行该流转。
+- `SUCCESS` 不自动回退，避免已支付订单被回滚；渠道返回 FAILED 与本地 SUCCESS 矛盾时记录异常并人工处理。
+- 并发回调通过 `WHERE status = 期望值` 条件更新；影响行数为 0 时重查后幂等返回。
 
 ### 7.6 订单详情、分页与取消（选修）
 
 - **订单详情**：按 `orderNo` 查询，不存在返回 `ORDER_NOT_FOUND(5001)` / 404；校验 `order.buyerId == currentBuyer().buyerId`，否则 403；明细直接读 `order_item` 快照，不调用商品服务。
 - **订单分页**：只查当前买家；`status` 使用 `OrderStatus.from` 严格解析；`page/size` 边界校验；返回 `PageResult<OrderResponse>`，无数据返回空列表（`total=0`）。
 - **支付查询**：按 `paymentNo` 查支付单，不存在 `PAYMENT_NOT_FOUND(5101)` / 404；通过 `orderNo` 查订单校验归属买家，否则 403。
-- **取消订单（选修）**：依赖商品侧回补接口，本轮不实现，仅保留 `OrderFacade.cancel` 契约签名。
+- **取消订单（选修）**：仅本人且 `CREATED` 订单可取消；条件更新 `CREATED -> CANCELLED` 后，按订单明细调用 `restoreStock(orderNo, skuId, quantity)`；回补失败写补偿任务并返回 503，重复取消返回 409。该接口依赖商品侧回补能力，本轮可选实现。
 
-### 7.7 部分失败补偿边界
+### 7.7 部分失败补偿与重试
 
 - 商品服务扣库存成功即提交；pay-service 本地事务只能回滚 `orders` / `order_item`，不能回滚远程库存。
-- 多 SKU 扣减中途失败：记录已扣清单，不调用回补接口，只打 `ERROR` 日志（`orderNo`、`skuId`、`quantity`、原因），返回原错误，不落单。
-- 落单异常：`OrderCmdFacadeImpl.create` 的本地事务回滚订单与明细，对全部已扣 SKU 打 `ERROR` 日志后返回 500，后续按日志人工对账。
-- `POST /internal/skus/{skuId}/deduct` 非幂等，Feign 禁止自动重试；超时按失败处理并记录告警。
+- 多 SKU 扣减中途失败：逆序调用 `restoreStock(orderNo, skuId, quantity)` 回补已扣 SKU；单次回补失败写 `stock_compensation_task`（`REQUIRES_NEW`）并继续处理其余 SKU，返回原错误，不落单。
+- 落单异常：本地事务回滚订单与明细后，逆序回补全部已扣 SKU；回补失败同样落补偿任务，接口返回 500。
+- 定时任务按 `next_retry_at` 重试 `PENDING` 任务，使用同一 `orderNo` 作为 `bizNo`；商品侧幂等保证不会重复加库存，超过重试上限置 `FAILED` 并告警。
+- `deduct` / `restore` 均带 `bizNo`，Feign 仍关闭自动重试；超时按失败处理，由补偿任务受控重试。
 
 ## 8. 跨服务调用与本地联调配置
 
@@ -523,7 +655,8 @@ sequenceDiagram
 - `pay-service-server` 保持默认 `local`：in-memory H2 + `spring.cloud.nacos.discovery.enabled=false`，可直接 `mvn -f pay-service/pom.xml clean test`。
 - 保持 `application-nacos.yml`：开启 Nacos 发现、`server-addr: 127.0.0.1:8848`、group 与 user/product 统一为 `LZU_LOCAL`；`application-mysql.yml` 连接 `mall_trade` 并关闭 schema 初始化。
 - 根 POM 与 `infrastructure` 模块补齐 MyBatis-Plus 3.5.7、MapStruct 1.6.3 + lombok-mapstruct-binding 0.2.0（annotationProcessorPaths 与 product-service 一致）；`server` 保持 `spring-boot-maven-plugin` 可执行 jar 打包。
-- `infrastructure-port` 声明窄 Feign Proxy（`UserProxy`、`ProductProxy`），直接映射 `user-service` / `product-service` 的 HTTP 路径并解析 `ApiResponse`；不依赖上游 `client` 二方包的 Facade 接口，`@EnableFeignClients(basePackages = "com.xingyun.training.pay.infrastructure.port.rpc")` 精确扫描。
+- `infrastructure-port` 声明窄 Feign Proxy（`UserProxy`、`ProductProxy`、`PaymentChannelProxy`），直接映射内部接口并解析 `ApiResponse`；不依赖上游 `client` 二方包的 Facade 接口，`@EnableFeignClients(basePackages = "com.xingyun.training.pay.infrastructure.port.rpc")` 精确扫描。
+- product-service 增加 `stock_change_log` 表，`deduct` 请求增加 `bizNo`，新增 `restore` 接口与并发/幂等测试；`server` 启动类加 `@EnableScheduling`，运行 `StockCompensationRetryJob`。
 - `UserFeignConfiguration` 注册 `RequestInterceptor`：从 `RequestContextHolder` 读取当前 `HttpServletRequest` 的 `Authorization` Header，非空时写入 Feign `RequestTemplate.header("Authorization", value)`；异步/后台线程无请求上下文时不写，不得抛 NPE。
 - OpenFeign 超时配置：默认连接超时可配置（如 2s），读取超时（如 3s）；扣库存接口关闭重试，查询接口也不默认盲目重试。
 
@@ -534,12 +667,13 @@ sequenceDiagram
 | 当前买家 `UserAbility.currentBuyer()`（新增） | `user-service` `GET /internal/buyers/current`（无参，透传 Bearer；新增只读内部接口） | 返回 `buyerId/accountId/name/status`；实时校验 `role = BUYER` 且账号、买家均启用 | 401 → `UNAUTHORIZED(401)`；403/角色非 BUYER/买家不存在或禁用 → `FORBIDDEN(403)`；503/超时/连接失败/无实例/非法响应 → `SERVICE_UNAVAILABLE(503)` |
 | 查 SKU `ProductAbility.getSku(skuId)` | `product-service` `GET /internal/skus/{skuId}` | `id/productId/spec/price/stock/status/productStatus/available`，校验可售后参与计价 | 404/4201 → `PARAM_ERROR(400)`（SKU 不存在/已下架）；401 → 401；503/超时 → 503 |
 | 取商品名（快照用） | `product-service` `GET /api/products/{id}` | 取 `name` 作为 `productName`；同一 `productId` 在单次下单内缓存复用；超过 128 字符返回 400 | 404 时降级为 `sku.spec`（不阻断可售 SKU 下单）；503 按下游不可用处理 |
-| 扣库存 `ProductAbility.deductStock(skuId, quantity)` | `product-service` `POST /internal/skus/{skuId}/deduct`（请求 `{quantity}`，成功 `data=true`） | 条件更新成功，继续流程 | 409/4202 → `STOCK_NOT_ENOUGH(5102)`；404/4201 → `PARAM_ERROR(400)`；401 → 401；503/超时 → 503；**禁止重试** |
-| 回补库存 | 本轮**不调用、不新增**接口 | — | 商品侧无回补接口；失败只打 ERROR 补偿告警并人工对账（见 7.7） |
+| 扣库存 `ProductAbility.deductStock(bizNo, skuId, quantity)` | `product-service` `POST /internal/skus/{skuId}/deduct`（请求 `{bizNo, quantity}`） | 幂等日志 + 条件更新成功；重复 `bizNo` 返回成功 | 409/4202 → `STOCK_NOT_ENOUGH(5102)`；404/4201 → `PARAM_ERROR(400)`；重复但数量不一致 → 409；503/超时 → 503 |
+| 回补库存 `ProductAbility.restoreStock(bizNo, skuId, quantity)` | `product-service` `POST /internal/skus/{skuId}/restore`（请求 `{bizNo, quantity}`） | 幂等日志 + `stock += quantity`；重复调用不重复加库存 | 404/4201 → `PARAM_ERROR(400)`；重复但数量不一致 → 409；503/超时 → 503 |
+| 查询渠道终态 `PaymentChannelAbility.query(paymentNo)` | 模拟渠道查询（mock 实现按 `paymentNo` 返回配置终态） | 返回 `SUCCESS` / `FAILED`，用于矛盾回调对账 | 超时/不可用 → 503，保持本地状态并记录 `QUERY_FAILED` |
 
 - 内部 SKU 接口同样受商品服务 `TokenInterceptor` 拦截（`/api/**` 与 `/internal/**`），因此所有 Feign 调用必须携带当前请求 Authorization；本地联调先登录 user-service 获取买家 Token，再调用 pay-service。
 - Token 身份：`userId` / `sub` 都是 `accountId`，不能当 `buyerId`；统一用 `currentBuyer().buyerId` 做归属校验，`SELLER` 调用写接口返回 403；`JwtTokenService` 保持现有解析。
-- user-service 的 `GET /internal/buyers/current` 是本轮唯一跨服务代码改动，需评审确认并单独回归；product-service 不改。
+- 跨服务改动：user-service 新增当前买家接口；product-service 增加 `stock_change_log`、`deduct` 的 `bizNo` 幂等参数与幂等 `restore` 接口。两者均需评审确认并单独回归。
 - Token 密钥与 user-service 保持一致（`app.jwt.secret` 默认值一致），`TokenInterceptor` 解析失败/过期/缺失统一 401，`afterCompletion` 清理 `UserContext` ThreadLocal。
 
 ### 8.3 本地启动与接口文档
@@ -557,8 +691,10 @@ sequenceDiagram
 | 枚举/值对象 | `OrderStatusTest`、`PaymentStatusTest`（common 层） | 合法枚举值解析、非法/空值抛 `PARAM_ERROR`，不静默 fallback |
 | Converter | `OrderRequestConverterTest`、`OrderVOConverterTest`、`PaymentConverterTest`、`OrderPOConverterTest`、`PaymentPOConverterTest` | Domain ↔ PO ↔ VO 字段完整、`items` 快照映射、金额单位分、空值边界 |
 | DomainService | `OrderDomainServiceTest`、`PaymentDomainServiceTest`（纯 JUnit 5，无 Mock/Spring/DB） | 计价与溢出、数量非法、快照字段、`assertCanPay`/`assertCanMockSuccess`、全部合法/非法状态组合 |
-| Mockito 编排 | `OrderCmdFacadeImplTest`、`PaymentCmdFacadeImplTest` | 买家禁用 403（不查 SKU、不扣库存）、库存不足 409、多 SKU 部分扣减失败对已扣项打 ERROR 且不调用回补、落单异常触发告警、重复支付复用、`mock-success` 幂等/冲突、下游 503 映射 |
+| Mockito 编排 | `OrderCmdFacadeImplTest`、`PaymentCmdFacadeImplTest`、`PaymentCallbackCmdFacadeTest` | 买家禁用 403（不查 SKU、不扣库存）、库存不足 409、多 SKU 部分扣减失败逆序回补、回补失败落补偿任务、落单异常回补、重复支付复用、回调幂等/矛盾查询/对账、下游 503 映射 |
 | 跨服务（user-service） | `InternalBuyerControllerTest` / `BuyerCurrentIntegrationTest` | `GET /internal/buyers/current` 缺 Token 401、角色非 BUYER 403、账号/买家禁用 403、正常返回 buyerId；透传原 Bearer |
+| 跨服务（product-service） | `StockChangeIdempotencyTest` / `StockRestoreIntegrationTest` | 同一 `bizNo + skuId` 重复 `deduct` 只扣一次、重复 `restore` 只加一次；数量不一致 409；并发重复请求只生效一次 |
+| 补偿任务 | `StockCompensationRetryJobTest` / `StockCompensationTaskRepositoryImplTest` | 回补失败落 `PENDING`；定时任务用同一 `bizNo` 重试；成功置 `SUCCESS`，超过上限置 `FAILED` |
 | Repository | `OrderRepositoryImplTest`、`PaymentRepositoryImplTest`（JUnit + H2） | 订单+明细事务原子性、快照读取、条件更新影响行数、唯一索引、分页与状态过滤 |
 | 集成 | `@SpringBootTest` + H2：`OrderCreateIntegrationTest`、`PaymentIdempotencyIntegrationTest`、`OrderHttpValidationIntegrationTest`、`FeignTokenPropagationTest` 等 | 真实 HTTP 状态码/业务码、JSON 拒绝小数/未知字段、缺失 Token 401、跨服务 Feign 透传 Header（可用 MockWebServer/WireMock 或本地联调验证） |
 
@@ -568,15 +704,17 @@ sequenceDiagram
 |---|---|---|
 | 1 | 多 SKU 服务端计价 + 改价快照 | 订单 `amount = Σ(price * qty)`，明细小计正确；商品改价/改名/下架后订单详情快照不变；请求额外金额字段被忽略 |
 | 2 | 买家禁用下单 | 返回 403 `FORBIDDEN`；`ProductAbility.deductStock` 与 `OrderRepository.save` 均 `never()`，库存不变 |
-| 3 | 库存不足下单 | 返回 409 `STOCK_NOT_ENOUGH(5102)`；`orders` / `order_item` 无新增；多 SKU 场景已扣 SKU 只打 ERROR 补偿告警、不调用回补接口 |
-| 4 | 重复发起支付 + 重复回调 | 两次 `POST /api/payments` 返回同一 `paymentNo`，仅一条 `payment`；两次 `mock-success` 均成功且状态只更新一次，订单最终 `PAID` |
-| 5 | 状态机非法流转 | 已 `PAID`/`CANCELLED` 订单再支付/取消返回 409 `INVALID_STATUS(5104)`；订单 `CREATED` 但已有 `SUCCESS`/`FAILED` 支付单再发起支付返回 409 `DUPLICATE_PAY(5103)`；`FAILED` 支付单调 `mock-success` 返回 409 `INVALID_STATUS(5104)`；原状态与数据不变 |
-| 6 | 扣库存成功但落单异常 | 本地 `orders` / `order_item` 原子回滚；对全部已扣 SKU 打 ERROR 补偿告警、不调用任何回补接口；接口返回 500；`verify(orderRepository, never()).save(any())` 等无脏数据断言通过 |
+| 3 | 库存不足下单 | 返回 409 `STOCK_NOT_ENOUGH(5102)`；`orders` / `order_item` 无新增；多 SKU 场景已扣 SKU 逆序回补，回补失败落补偿任务 |
+| 4 | 重复发起支付 + 重复/矛盾回调 | 两次 `POST /api/payments` 返回同一 `paymentNo`，仅一条 `payment`；重复成功回调幂等；成功/失败矛盾回调触发主动查询，按平台终态收敛 |
+| 5 | 状态机非法流转 | 已 `PAID`/`CANCELLED` 订单再支付/取消返回 409 `INVALID_STATUS(5104)`；订单 `CREATED` 但已有 `SUCCESS`/`FAILED` 支付单再发起支付返回 409 `DUPLICATE_PAY(5103)`；`FAILED` 支付单正常回调成功时进入对账，不直接翻转；原状态与数据不变 |
+| 6 | 扣库存成功但落单异常 | 本地 `orders` / `order_item` 原子回滚；逆序调用 `restore` 回补全部已扣 SKU；回补失败落补偿任务；接口返回 500；`verify(orderRepository, never()).save(any())` 等无脏数据断言通过 |
 
 补充测试：
 
 - 无 Token / 非法 Token 访问任意 `/api/**` 返回 401；`SELLER` Token 访问下单/支付返回 403；非本人订单/支付查询与操作返回 403。
 - `GET /internal/buyers/current`：缺 Token 401、非 BUYER 403、账号或买家禁用 403、正常返回 buyerId；Feign 透传原 `Authorization`。
+- 回调对账：成功→失败矛盾回调查询返回 SUCCESS 时保持 SUCCESS/PAID；失败→成功矛盾回调查询返回 SUCCESS 时 `FAILED -> SUCCESS` 并转 PAID；查询返回 FAILED 且本地 SUCCESS 时不回退订单、返回 409 并记录对账异常；查询超时返回 503、状态不变。
+- 库存幂等：同一 `bizNo + skuId` 重复 `deduct` 只扣一次、重复 `restore` 只加一次；数量不一致返回 409；并发重复调用最终只生效一次；补偿任务重试使用同一 `bizNo`。
 - 分页 `status` 非法值、`page/size` 越界、`quantity <= 0`、`items=[]`、`items=[null]`、重复 `skuId`、小数数量、非法 JSON 均返回 400，不产生写入；商品名超过 128 字符返回 400。
 - 并发：多线程同时 `POST /api/payments` 同一订单，数据库仅 1 条支付单且返回同一 `paymentNo`（或按矩阵 409）；并发 `mock-success` 最终只有一次有效状态流转。
 - Feign：下游无实例/超时返回 503；下游 401 保持 401；下游扣库存 `4202` 正确映射 `5102`；`RequestInterceptor` 透传 `Authorization` 且无请求上下文不抛异常。
@@ -587,8 +725,10 @@ sequenceDiagram
 | 风险/决策 | 说明 | 建议 |
 |---|---|---|
 | 当前买家 `buyerId` 来源（跨服务） | 基线 Token 的 `userId` / `sub` 等于 `accountId`，不是 `buyerId` | 在 user-service 新增只读 `GET /internal/buyers/current`（待评审确认），pay-service 用 `currentBuyer()` 解析；若评审不允许，则需另行确认身份来源，不能猜 `buyerId` |
-| 商品服务无回补接口 | 当前 W2 主干只有扣库存接口，落单补偿/取消回补缺少远端接口 | 不改商品服务、不新增 `restore`，失败只打 ERROR 告警 + 人工对账，取消订单选修暂不交付 |
+| 商品服务改造范围（跨服务） | 需要新增 `stock_change_log`、`deduct` 的 `bizNo` 参数与幂等 `restore` 接口 | 评审确认后单独提交、单独回归；用唯一索引保证扣减/回补幂等，避免重复变更库存 |
+| 回调矛盾与渠道查询 | 成功/失败回调乱序或伪造时，本地终态可能与平台不一致 | 矛盾通知主动查询渠道终态；`FAILED -> SUCCESS` 仅对账修正；本地 `SUCCESS` 不自动回退，记录异常人工处理 |
+| 补偿任务可靠性 | 回补失败只落库还不够，需要定时重试与告警 | `stock_compensation_task` + `@Scheduled` 重试，同一 `orderNo` 重试依赖商品侧幂等；超过上限置 `FAILED` 告警 |
 | 商品名快照来源 | 内部 `SkuResponse` 不含商品标题，需要额外调用 `GET /api/products/{id}` | 单次下单按 `productId` 缓存详情；只存 `name`，404 时降级为 `sku.spec`，超过 128 字符返回 400 |
 | MySQL 并发行为 | H2 仅验证基础 SQL/事务语义，MySQL 下条件更新与唯一索引并发行为需真实环境复测 | W4 联调时在 MySQL 复测扣库存/支付并发；测试不依赖 H2 与 MySQL 差异实现 |
-| 超时/重试 | 扣库存非幂等，自动重试会重复扣减 | Feign 扣库存禁用重试，合理配置连接/读取超时，超时按失败处理并记录补偿告警 |
-| 选修范围 | 取消订单、支付回调验签、超时关单为选修 | 本轮只做必修与六大场景；取消订单依赖商品侧回补接口，暂不实现 |
+| 超时/重试 | 扣库存/回补接口均带 `bizNo` 幂等，但仍不宜盲目自动重试 | Feign 关闭自动重试；超时按失败处理，由补偿任务受控重试，避免长事务和重复扣减 |
+| 选修范围 | 取消订单、支付回调验签、超时关单为选修 | 本轮优先必修与六大场景；取消订单在回补接口落地后可选实现 |
