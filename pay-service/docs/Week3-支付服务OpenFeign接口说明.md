@@ -5,8 +5,8 @@
 | 按账号查买家 | `user-service` | `GET /api/buyers/account/{accountId}` | 待新增 |
 | 查询 SKU | `product-service` | `GET /internal/skus/{skuId}` | 复用 |
 | 查询商品详情 | `product-service` | `GET /api/products/{id}` | 复用 |
-| 整单扣库存 | `product-service` | `POST /internal/stocks/deduct` | 待新增 |
-| 整单回补库存 | `product-service` | `POST /internal/stocks/{orderNo}/restore` | 待新增 |
+| 单 SKU 扣库存 | `product-service` | `POST /internal/skus/{skuId}/deduct` | 复用 |
+| 单 SKU 回补库存 | `product-service` | 路径待确认 | 待新增 |
 
 ## 公共约定
 
@@ -79,65 +79,40 @@
 
 `404 / 4101` 商品不存在。
 
-## 4. 整单扣库存
+## 4. 单 SKU 扣库存
 
-**POST** `/internal/stocks/deduct`
+**POST** `/internal/skus/{skuId}/deduct`
 
-`ProductFacade.deductStockBatch(StockBatchDeductRequest request)` → `ApiResponse<Boolean>`
+复用 `ProductFacade.deductStock(Long skuId, StockDeductRequest request)`，返回 `ApiResponse<Boolean>`。
 
 | 位置 | 字段 | Java 类型 | 说明 |
 |---|---|---|---|
-| Body | `orderNo` | `String` | 必填，1–64 字符，每笔新订单生成新单号 |
-| Body | `items` | `List<StockBatchDeductItem>` | 必填，完整购买清单，至少一项 |
-| Body | `items[].skuId` | `Long` | 必填，SKU ID，正整数 |
-| Body | `items[].quantity` | `Integer` | 必填，购买件数，至少为 1 |
-| 响应 | `data` | `Boolean` | `true` 表示整单已扣减 |
+| Path | skuId | Long | 当前购买项的规格 ID |
+| Body | quantity | Integer | 正整数，本项购买数量 |
+| 响应 | data | Boolean | HTTP 200、code 为 0 且 data 为 true 才确认成功 |
 
 ```json
 {
-  "orderNo": "ORDa86c31f2169241e3a841f479ad5f8632",
-  "items": [
-    {"skuId": 101, "quantity": 2},
-    {"skuId": 102, "quantity": 1}
-  ]
+  "quantity": 2
 }
 ```
 
-**扣减前先按 `orderNo` 查库存记录。** 已有记录时，先比较 Token 中的 `accountId` 与首次扣减账号，账号不同返回 `403 / 403`。同一账号按下表处理。
+现有接口不接收订单号或幂等键。商品侧对每次 SKU 扣减使用条件更新，防止库存超卖，不承担整单事务。SKU 不存在返回 `404 / 4201`，库存不足、商品下架或不可售可能返回 `409 / 4202`，具体沿用现有商品域实现。
 
-| 库存记录 | 判断条件 | 返回结果 |
+支付侧按购买清单顺序调用，每成功一项记录 skuId 和 quantity。中途失败停止后续扣减，逐项回补已确认成功的项，不生成订单。全部成功后才执行订单本地写事务，落单失败同样逐项回补。库存写请求禁用自动重试。
+
+## 5. 单 SKU 回补库存
+
+此能力尚未公开，具体 HTTP 路径、方法签名和响应由商品服务负责人确认。本节记录支付侧需要的最小契约，不表示接口已实现。
+
+| 数据 | Java 类型 | 约定 |
 |---|---|---|
-| 无记录 | 首次扣减 | 校验商品、SKU 和库存，整批扣减成功后返回 `200 / 0`、`data=true` |
-| 已扣减 | SKU 和各自总件数相同，忽略排列顺序 | 返回 `200 / 0`、`data=true`，库存只扣一次 |
-| 已扣减 | SKU 或总件数不同 | 返回 `409 / 409`，订单号与原扣减清单冲突 |
-| 已回补 | 再次请求扣减 | 返回 `409 / 409`，库存无变化 |
+| skuId | Long | 待归还库存的规格 |
+| quantity | Integer | 正整数，已确认扣减的数量 |
+| 成功结果 | 待确认 | 支付侧必须能明确识别回补成功 |
 
-`orderNo` 是唯一幂等键。首次扣减、保存账号和实际扣减明细在同一事务提交，任一项失败整批回滚。并发同单由订单号唯一约束防重，冲突后重读记录并按上表返回。
+不通过负数调用扣减接口实现回补。商品下架或 SKU 禁用后仍需允许归还库存，不要求商品侧接收订单号、整单清单或维护订单级幂等记录。
 
-| HTTP | 业务码 | 首次扣减失败原因 |
-|---|---|---|
-| 400 | 400 | 参数非法、商品未上架或 SKU 已禁用 |
-| 404 | 4101 | 商品不存在 |
-| 404 | 4201 | SKU 不存在 |
-| 409 | 4202 | 库存不足，支付侧映射为 `409 / 5102` |
+某项回补失败时，支付侧用 `@Slf4j` 的 `log.error` 记录订单号、场景、SKU、数量及异常堆栈，然后继续其他项。不自动重试，不假定接口幂等，不整体重放部分成功的清单。
 
-## 5. 整单回补库存
-
-**POST** `/internal/stocks/{orderNo}/restore` · 无请求体
-
-`ProductFacade.restoreStock(String orderNo)` → `ApiResponse<Boolean>`
-
-| 位置 | 字段 | Java 类型 | 说明 |
-|---|---|---|---|
-| Path | `orderNo` | `String` | 必填，1–64 字符，原扣减订单号 |
-| 响应 | `data` | `Boolean` | `true` 表示整单已回补 |
-
-| 库存记录 | HTTP | 业务码 | 处理 |
-|---|---|---|---|
-| 无记录 | 404 | 404 | 找不到原扣减记录 |
-| 账号不一致 | 403 | 403 | 拒绝回补 |
-| 已扣减 | 200 | 0 | 按原扣减明细全量退还，标记已回补，返回 `data=true` |
-| 已回补 | 200 | 0 | 直接返回 `data=true`，库存只加回一次 |
-| 回补失败 | 500 | 500 | 整批回滚 |
-
-商品下架或 SKU 禁用后仍可回补。回补状态与库存变更在同一事务提交。扣减和回补均关闭自动重试。
+取消订单在本地取消事务提交后，根据订单明细逐项回补。全部成功才将回补进度置为 SUCCESS，有失败项则保留 PENDING，仍返回取消成功。超时等未确认结果记录明确告警，不承诺自动恢复。
