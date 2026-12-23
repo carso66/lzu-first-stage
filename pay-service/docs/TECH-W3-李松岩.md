@@ -91,7 +91,7 @@ stateDiagram-v2
 
 ## 5. 表结构
 
-交易库为 `mall_trade`。以 [schema.sql](../pay-service-server/src/main/resources/schema.sql) 为基线，标有“拟增”的字段和索引尚未写入脚本。三表均使用 `BIGINT AUTO_INCREMENT` 主键，时间戳为毫秒，金额为分。通过业务单号关联，分别访问单表。
+交易库为 `mall_trade`。表结构已在 [schema.sql](../pay-service-server/src/main/resources/schema.sql) 中定义。三表均使用 `BIGINT AUTO_INCREMENT` 主键，时间戳为毫秒，金额为分。通过业务单号关联，分别访问单表。
 
 ### orders
 
@@ -99,15 +99,15 @@ stateDiagram-v2
 |---|---|---|
 | id | bigint | 自增主键 |
 | order_no | varchar(64) | 非空，业务订单号 |
-| account_id | bigint | **拟增**，登录账号 ID，非空，用于归属校验和分页 |
+| account_id | bigint | 登录账号 ID，非空，用于归属校验和分页 |
 | buyer_id | bigint | 非空，用户服务返回的买家主键 |
 | status | varchar(16) | 非空，默认 CREATED |
 | amount | bigint | 非空，订单总金额 |
-| stock_restore_status | varchar(16) | **拟增**，非空，默认 NONE，取消后跟踪库存回补 |
+| stock_restore_status | varchar(16) | 非空，默认 NONE，取消后跟踪库存回补 |
 | created_at / updated_at | bigint | 创建、更新时间 |
 | version | int | 默认 0，保留骨架字段，状态流转以原状态为更新条件 |
 
-现有 `uk_orders_no(order_no)` 唯一约束和 `idx_orders_buyer_status(buyer_id, status)`。按账号分页拟增 `idx_orders_account_time(account_id, created_at, id)`。列表固定按 `created_at DESC, id DESC` 排序，可选状态在账号范围内过滤。用 MySQL `EXPLAIN` 检查带状态查询的扫描行数后，再决定是否增加含状态的联合索引。
+现有 `uk_orders_no(order_no)` 唯一约束和 `idx_orders_buyer_status(buyer_id, status)`。按账号分页使用 `idx_orders_account_time(account_id, created_at, id)`。列表固定按 `created_at DESC, id DESC` 排序，可选状态在账号范围内过滤。用 MySQL `EXPLAIN` 检查带状态查询的扫描行数后，再决定是否增加含状态的联合索引。
 
 ### order_item
 
