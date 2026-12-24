@@ -1,5 +1,6 @@
 package com.xingyun.training.pay.server;
 
+import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.xingyun.training.pay.common.api.ErrorCode;
 import com.xingyun.training.pay.common.api.PageResult;
 import com.xingyun.training.pay.common.exception.BizException;
@@ -68,6 +69,13 @@ class OrderRepositoryIntegrationTest {
         jdbc.update("DELETE FROM order_item");
         jdbc.update("DELETE FROM orders");
         sql.clear();
+        /*
+         * MyBatis-Plus 3.5.7 把分页 count 的 MappedStatement 存放在静态缓存里，同一个 JVM
+         * 内多个 Spring 测试上下文会串用。HTTP 测试上下文没有注册 SQL 记录插件；如果本测试
+         * 复用它的 count 语句，真实执行了 count 也会漏记。每个用例前清空这份测试缓存，
+         * 让本上下文的 MyBatis 重新构建语句。仅影响测试，不改变生产配置。
+         */
+        MyBatisPlusCountCacheAccess.clear();
     }
 
     /** 只移除当前线程的 SQL 记录，避免污染其他测试。 */
@@ -429,6 +437,13 @@ class OrderRepositoryIntegrationTest {
         @Bean
         SqlRecorder sqlRecorder() {
             return new SqlRecorder();
+        }
+    }
+
+    /** 只为测试提供受保护的 MyBatis-Plus 静态 count 语句缓存清理入口，不实例化。 */
+    private static final class MyBatisPlusCountCacheAccess extends PaginationInnerInterceptor {
+        private static void clear() {
+            countMsCache.clear();
         }
     }
 

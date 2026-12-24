@@ -3,35 +3,41 @@ package com.xingyun.training.pay.application.facade;
 import com.xingyun.training.pay.client.facade.PaymentFacade;
 import com.xingyun.training.pay.client.request.CreatePaymentRequest;
 import com.xingyun.training.pay.client.response.PaymentResponse;
+import com.xingyun.training.pay.application.facade.cmd.PaymentCmdFacade;
+import com.xingyun.training.pay.application.facade.query.PaymentQueryFacade;
 import com.xingyun.training.pay.common.api.ApiResponse;
-import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Service;
 
 /**
- * <p> @description Facade 实现，暴露 HTTP/Feign 契约。
+ * 支付 client 门面实现：只把调用委托给支付写/读用例，不承载 HTTP 映射或业务规则。
  *
- * @author : 训练项目组
- * @date : 2026-11-28
- **/
-@RestController
+ * <p>HTTP 入口在 {@code PaymentController}；本类负责实现 client 契约供调用方使用。</p>
+ */
+@Service
 public class PaymentFacadeImpl implements PaymentFacade {
 
-    private static final String TODO = "TODO: W3 实现支付域";
+    private final PaymentCmdFacade paymentCmdFacade;
+    private final PaymentQueryFacade paymentQueryFacade;
 
-    @Override
-    public ApiResponse<PaymentResponse> create(@Valid @RequestBody CreatePaymentRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 发起支付");
+    /** 注入支付写用例和读用例门面。 */
+    public PaymentFacadeImpl(PaymentCmdFacade paymentCmdFacade,
+                             PaymentQueryFacade paymentQueryFacade) {
+        this.paymentCmdFacade = paymentCmdFacade;
+        this.paymentQueryFacade = paymentQueryFacade;
     }
 
     @Override
-    public ApiResponse<PaymentResponse> detail(@PathVariable("paymentNo") String paymentNo) {
-        throw new UnsupportedOperationException(TODO + " - 支付查询");
+    public ApiResponse<PaymentResponse> create(CreatePaymentRequest request) {
+        return ApiResponse.success(paymentCmdFacade.create(request));
     }
 
     @Override
-    public ApiResponse<PaymentResponse> mockSuccess(@PathVariable("paymentNo") String paymentNo) {
-        throw new UnsupportedOperationException(TODO + " - mock 支付成功");
+    public ApiResponse<PaymentResponse> detail(String paymentNo) {
+        return ApiResponse.success(paymentQueryFacade.detail(paymentNo));
+    }
+
+    @Override
+    public ApiResponse<PaymentResponse> mockSuccess(String paymentNo) {
+        return ApiResponse.success(paymentCmdFacade.mockSuccess(paymentNo));
     }
 }

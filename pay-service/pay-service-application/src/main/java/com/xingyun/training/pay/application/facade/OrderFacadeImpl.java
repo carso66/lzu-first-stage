@@ -3,45 +3,49 @@ package com.xingyun.training.pay.application.facade;
 import com.xingyun.training.pay.client.facade.OrderFacade;
 import com.xingyun.training.pay.client.request.CreateOrderRequest;
 import com.xingyun.training.pay.client.response.OrderResponse;
+import com.xingyun.training.pay.application.facade.cmd.OrderCmdFacade;
+import com.xingyun.training.pay.application.facade.query.OrderQueryFacade;
 import com.xingyun.training.pay.common.api.ApiResponse;
 import com.xingyun.training.pay.common.api.PageResult;
-import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.stereotype.Service;
 
 /**
- * <p> @description Facade 实现，暴露 HTTP/Feign 契约。
+ * 订单 client 门面实现：只把调用委托给订单写/读用例，不承载 HTTP 映射或业务规则。
  *
- * @author : 训练项目组
- * @date : 2026-11-28
- **/
-@RestController
+ * <p>HTTP 入口在 {@code OrderController} 中只做绑定、校验和 VO 转换；
+ * 本类同时可供本服务或 Feign 调用方按 client 契约使用。</p>
+ */
+@Service
 public class OrderFacadeImpl implements OrderFacade {
 
-    private static final String TODO = "TODO: W3 实现支付域";
+    private final OrderCmdFacade orderCmdFacade;
+    private final OrderQueryFacade orderQueryFacade;
 
-    @Override
-    public ApiResponse<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 下单");
+    /** 注入订单写用例和读用例门面。 */
+    public OrderFacadeImpl(OrderCmdFacade orderCmdFacade, OrderQueryFacade orderQueryFacade) {
+        this.orderCmdFacade = orderCmdFacade;
+        this.orderQueryFacade = orderQueryFacade;
     }
 
     @Override
-    public ApiResponse<OrderResponse> detail(@PathVariable("orderNo") String orderNo) {
-        throw new UnsupportedOperationException(TODO + " - 订单详情");
+    public ApiResponse<OrderResponse> create(CreateOrderRequest request) {
+        return ApiResponse.success(orderCmdFacade.create(request));
+    }
+
+    @Override
+    public ApiResponse<OrderResponse> detail(String orderNo) {
+        return ApiResponse.success(orderQueryFacade.detail(orderNo));
     }
 
     @Override
     public ApiResponse<PageResult<OrderResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status) {
-        throw new UnsupportedOperationException(TODO + " - 订单分页");
+            int page, int size, String status) {
+        return ApiResponse.success(orderQueryFacade.page(page, size, status));
     }
 
     @Override
-    public ApiResponse<Void> cancel(@PathVariable("orderNo") String orderNo) {
-        throw new UnsupportedOperationException(TODO + " - 取消订单");
+    public ApiResponse<Void> cancel(String orderNo) {
+        // 取消订单是方案明确不做且 Controller 不映射的选修接口，保留签名但不得宣称可用。
+        throw new UnsupportedOperationException("取消订单为选修功能，本轮不开放");
     }
 }
