@@ -2,13 +2,14 @@ package com.xingyun.training.pay.application.ability;
 
 import com.xingyun.training.pay.domain.ability.AbilityConstants;
 import com.xingyun.training.pay.domain.ability.product.ProductAbility;
+import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
- * 商品能力选择器：必须且只能选择到一个真实 Feign 实现，缺失或重复时立即失败。
- * 第 6 步只定义选择契约，暂不注册为 Spring Bean；第 8 步与真实能力实现一并装配。
+ * 商品能力选择器：必须且只能选择到一个真实 Feign 实现，缺失或重复时启动立即失败。
  */
+@Component
 public class ProductAbilityProvider {
 
     /** 构造时固定实现，避免运行时静默选择错误实现或降级到伪造能力。 */

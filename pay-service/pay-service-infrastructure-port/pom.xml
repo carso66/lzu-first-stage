@@ -8,5 +8,9 @@
     <dependencies>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>pay-service-application</artifactId></dependency>
         <dependency><groupId>com.xingyun.training</groupId><artifactId>pay-service-infrastructure</artifactId></dependency>
+        <!-- 第 8 步跨域适配：Feign 负责窄 HTTP 契约，LoadBalancer 支持按注册名发现真实服务。 -->
+        <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-openfeign</artifactId></dependency>
+        <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-loadbalancer</artifactId></dependency>
+        <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
     </dependencies>
 </project>

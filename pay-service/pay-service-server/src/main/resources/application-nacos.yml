@@ -3,4 +3,14 @@ spring:
     nacos:
       discovery:
         enabled: true
-        server-addr: 127.0.0.1:8848
+        # 与用户域/商品域的本地联调注册组一致。
+        server-addr: ${LOCAL_NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: LZU_LOCAL
+        ip: 127.0.0.1
+
+# 选择 Nacos 时按服务名发现，避免本机残留的直连 URL 绕过注册中心。
+app:
+  user-service:
+    url: ""
+  product-service:
+    url: ""
