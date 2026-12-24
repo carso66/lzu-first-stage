@@ -1,6 +1,6 @@
 # pay-service · 支付域（下单 + 支付）
 
-W3 项目。DDD 多模块骨架已初始化，可编译/启动；W3 补业务实现。
+W3 项目，提供下单、订单查询与取消、发起支付、支付查询和模拟成功回调。
 
 ## 启动
 
@@ -17,7 +17,9 @@ java -jar pay-service/pay-service-server/target/pay-service-server-1.0.0-SNAPSHO
 
 Swagger：http://localhost:8083/swagger-ui.html
 
-默认 `local` 使用内存 H2。独立 H2、Nacos 联调和 `dev` 启动见 [环境配置与启动](../tools/README.md)。
+六条买家接口通过 Swagger 的 **Authorize** 输入用户服务签发的 JWT。模拟回调默认关闭，本地联调可设置 `PAYMENT_MOCK_CALLBACK_ENABLED=true`，启用后该回调可直接调用。
+
+默认 `local` 使用内存 H2，控制台路径为 `/h2-console`。本地用户服务若通过 `LOCAL_JWT_SECRET` 更换签名密钥，支付服务使用相同的配置值。使用 MySQL 和 Nacos 时可启用 `mysql,nacos` profile。
 
 ## 范围
 
@@ -30,7 +32,7 @@ Swagger：http://localhost:8083/swagger-ui.html
 ## 依赖
 
 - 用户服务：买家登录、token、买家信息。
-- 商品服务：SKU 查询、扣库存。
+- 商品服务：SKU 查询、扣库存与回补库存。
 - 数据库：mall_trade。
 - Nacos：注册/配置；无网关。
 

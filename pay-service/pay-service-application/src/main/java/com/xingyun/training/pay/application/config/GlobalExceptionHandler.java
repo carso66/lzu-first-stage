@@ -4,13 +4,17 @@ import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import com.xingyun.training.pay.common.exception.BizException;
 import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
 import com.xingyun.training.pay.common.util.ResponseUtil;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /**
@@ -47,9 +51,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ResponseUtil.error(PayServiceErrorCode.PARAM_ERROR.getCode(), message));
     }
 
-    /** 返回查询参数或路径参数类型不合法的响应。 */
-    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ApiResponse<Void>> handleArgumentTypeMismatch(MethodArgumentTypeMismatchException e) {
+    /** 将请求体格式、参数类型和方法参数校验错误映射为参数错误。 */
+    @ExceptionHandler({
+            HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class,
+            ConstraintViolationException.class,
+            HandlerMethodValidationException.class
+    })
+    public ResponseEntity<ApiResponse<Void>> handleMalformedRequest() {
         return ResponseEntity.badRequest().body(ResponseUtil.error(PayServiceErrorCode.PARAM_ERROR));
     }
 
@@ -68,7 +78,8 @@ public class GlobalExceptionHandler {
             case NOT_FOUND, ORDER_NOT_FOUND, PAYMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CONFLICT, STOCK_NOT_ENOUGH, DUPLICATE_PAY, INVALID_STATUS -> HttpStatus.CONFLICT;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;
-            case SUCCESS, PARAM_ERROR -> HttpStatus.BAD_REQUEST;
+            case SUCCESS -> HttpStatus.OK;
+            case PARAM_ERROR -> HttpStatus.BAD_REQUEST;
         };
     }
 }

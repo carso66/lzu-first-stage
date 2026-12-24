@@ -1,53 +1,51 @@
 package com.xingyun.training.pay.application.facade;
 
-import com.xingyun.training.pay.client.facade.OrderFacade;
+import com.xingyun.training.pay.application.facade.cmd.OrderCmdFacade;
+import com.xingyun.training.pay.application.facade.query.OrderQueryFacade;
 import com.xingyun.training.pay.client.domain.request.order.CreateOrderRequest;
 import com.xingyun.training.pay.client.domain.response.order.OrderResponse;
-import com.xingyun.training.pay.common.domain.constants.PageConstants;
-import com.xingyun.training.pay.common.domain.constants.PayApiConstants;
+import com.xingyun.training.pay.client.facade.OrderFacade;
 import com.xingyun.training.pay.common.domain.dto.PageResult;
 import com.xingyun.training.pay.common.domain.response.ApiResponse;
-import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import com.xingyun.training.pay.common.util.ResponseUtil;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 /**
- * <p> @description Facade 实现，暴露 HTTP/Feign 契约。
+ * <p> @description 将订单客户端契约委托给订单写入与查询门面。
  *
  * @author : 李松岩
- * @date : 2026-12-23
+ * @date : 2026-12-24
  **/
-@RestController
+@Service
+@RequiredArgsConstructor
 public class OrderFacadeImpl implements OrderFacade {
 
-    private static final String TODO = "TODO: W3 实现支付域";
+    private final OrderCmdFacade orderCmdFacade;
+    private final OrderQueryFacade orderQueryFacade;
 
-    /** 接收下单请求。 */
+    /** 创建订单。 */
     @Override
-    public ApiResponse<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request) {
-        throw new UnsupportedOperationException(TODO + " - 下单");
+    public ApiResponse<OrderResponse> create(CreateOrderRequest request) {
+        return ResponseUtil.success(orderCmdFacade.create(request));
     }
 
-    /** 接收按订单号查询详情的请求。 */
+    /** 查询订单详情。 */
     @Override
-    public ApiResponse<OrderResponse> detail(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo) {
-        throw new UnsupportedOperationException(TODO + " - 订单详情");
+    public ApiResponse<OrderResponse> detail(String orderNo) {
+        return ResponseUtil.success(orderQueryFacade.detail(orderNo));
     }
 
-    /** 接收订单分页请求。 */
+    /** 分页查询当前买家的订单。 */
     @Override
-    public ApiResponse<PageResult<OrderResponse>> page(
-            @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
-            @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
-            @RequestParam(name = PageConstants.PARAM_STATUS, required = false) String status) {
-        throw new UnsupportedOperationException(TODO + " - 订单分页");
+    public ApiResponse<PageResult<OrderResponse>> page(int page, int size, String status) {
+        return ResponseUtil.success(orderQueryFacade.page(page, size, status));
     }
 
-    /** 接收取消订单的请求。 */
+    /** 取消待支付订单。 */
     @Override
-    public ApiResponse<Void> cancel(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo) {
-        throw new UnsupportedOperationException(TODO + " - 取消订单");
+    public ApiResponse<Void> cancel(String orderNo) {
+        orderCmdFacade.cancel(orderNo);
+        return ResponseUtil.success();
     }
 }

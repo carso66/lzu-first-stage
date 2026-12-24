@@ -1,5 +1,6 @@
 package com.xingyun.training.pay.server;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.xingyun.training.pay.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
@@ -87,9 +88,52 @@ class PayServiceApplicationTests {
         assertEquals(PayServiceErrorCode.NOT_FOUND.getCode(), response.getBody().getCode());
     }
 
+    @Test
+    void shouldPublishAllTradeRoutesWithBearerAuthAndExemptTheMockCallback() {
+        // Arrange
+        String url = "/v3/api-docs";
+
+        // Act
+        ResponseEntity<JsonNode> response = restTemplate.getForEntity(url, JsonNode.class);
+
+        // Assert
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode document = response.getBody();
+        assertNotNull(document);
+        assertEquals("bearer", document.at("/components/securitySchemes/bearerAuth/scheme").asText());
+        assertEquals("JWT", document.at("/components/securitySchemes/bearerAuth/bearerFormat").asText());
+        assertTrue(document.at("/security/0/bearerAuth").isArray());
+        JsonNode paths = document.path("paths");
+        assertTrue(paths.path("/api/orders").path("post").isObject());
+        assertTrue(paths.path("/api/orders/{orderNo}").path("get").isObject());
+        assertTrue(paths.path("/api/orders/page").path("get").isObject());
+        assertTrue(paths.path("/api/orders/{orderNo}/cancel").path("post").isObject());
+        assertTrue(paths.path("/api/payments").path("post").isObject());
+        assertTrue(paths.path("/api/payments/{paymentNo}").path("get").isObject());
+        JsonNode security = paths.path("/api/payments/{paymentNo}/mock-success").path("post").path("security");
+        assertTrue(security.isArray() && security.isEmpty());
+    }
+
+    @Test
+    void shouldMapMalformedJsonToParameterError() {
+        // Arrange
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(tokenAbilityProvider.getDefault().issue(new UserContext(101L, 23L, "BUYER", "契约测试")));
+        HttpEntity<String> request = new HttpEntity<>("{\"items\":[", headers);
+
+        // Act
+        ResponseEntity<ApiResponse> response = restTemplate.postForEntity("/api/orders", request, ApiResponse.class);
+
+        // Assert
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(PayServiceErrorCode.PARAM_ERROR.getCode(), response.getBody().getCode());
+    }
+
     @ParameterizedTest
-    @CsvSource({"page,abc", "size,abc"})
-    void shouldRejectNonNumericOrderPaginationParameters(String name, String value) {
+    @CsvSource({"page,abc", "size,abc", "page,0", "size,-1", "status,OTHER"})
+    void shouldRejectInvalidOrderPaginationParameters(String name, String value) {
         // Arrange
         String url = "/api/orders/page?" + name + "=" + value;
         HttpHeaders headers = new HttpHeaders();
