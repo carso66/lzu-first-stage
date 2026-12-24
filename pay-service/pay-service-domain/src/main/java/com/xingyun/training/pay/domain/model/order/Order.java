@@ -2,6 +2,7 @@ package com.xingyun.training.pay.domain.model.order;
 
 import com.xingyun.training.pay.common.model.OrderStatus;
 import com.xingyun.training.pay.domain.model.BaseEntity;
+import com.xingyun.training.pay.domain.service.OrderDomainService;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -33,10 +34,10 @@ public class Order extends BaseEntity {
 
     /**
      * 订单 CREATED → PAID，只能由 mock-success 成功触发。
-     * 前置状态守卫（仅 CREATED 允许）按方案在第 4 步定义、第 9 步实现，
-     * 本步只标注语义，方法体暂未做状态校验。
+     * 变更前先经过领域服务守卫，避免实体方法绕过状态机。
      */
     public void markPaid() {
+        OrderDomainService.assertCanMarkPaid(this);
         this.status = OrderStatus.PAID;
     }
 
