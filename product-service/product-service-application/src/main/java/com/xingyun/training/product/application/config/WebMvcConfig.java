@@ -1,5 +1,6 @@
 package com.xingyun.training.product.application.config;
 
+import com.xingyun.training.product.application.security.InternalRoleInterceptor;
 import com.xingyun.training.product.application.security.TokenInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -15,14 +16,18 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final TokenInterceptor tokenInterceptor;
+    private final InternalRoleInterceptor internalRoleInterceptor;
 
-    public WebMvcConfig(TokenInterceptor tokenInterceptor) {
+    public WebMvcConfig(TokenInterceptor tokenInterceptor, InternalRoleInterceptor internalRoleInterceptor) {
         this.tokenInterceptor = tokenInterceptor;
+        this.internalRoleInterceptor = internalRoleInterceptor;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(tokenInterceptor)
                 .addPathPatterns("/api/**", "/internal/**");
+        registry.addInterceptor(internalRoleInterceptor)
+                .addPathPatterns("/internal/**");
     }
 }

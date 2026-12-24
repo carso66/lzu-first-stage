@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 import com.xingyun.training.product.application.converter.AttributeTemplateConverter;
 import com.xingyun.training.product.application.facade.cmd.AttributeTemplateCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
+import com.xingyun.training.product.application.security.SellerRoleGuard;
 import com.xingyun.training.product.client.request.AttributeTemplateCreateRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.domain.aggregate.attribute.root.AttributeTemplate;
@@ -22,6 +23,7 @@ public class AttributeTemplateCmdFacadeImpl implements AttributeTemplateCmdFacad
 
     @Override
     public AttributeTemplateResponse create(AttributeTemplateCreateRequest request) {
+        SellerRoleGuard.assertSeller();
         AttributeTemplate template = new AttributeTemplate();
         template.setCategoryId(request.getCategoryId());
         template.setName(request.getName() == null ? null : request.getName().trim());

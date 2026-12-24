@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
+import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
@@ -10,11 +11,14 @@ import com.xingyun.training.product.common.enums.category.CommonStatus;
 import com.xingyun.training.product.common.enums.product.ProductStatus;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.domain.ability.user.UserAbility;
 import com.xingyun.training.product.domain.aggregate.attribute.root.AttributeTemplate;
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.domain.aggregate.product.root.Product;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -41,6 +45,16 @@ class ProductCmdFacadeImplTest {
 
     private final ProductCmdFacadeImpl facade = new ProductCmdFacadeImpl(
             productDomainFacade, categoryDomainFacade, attributeTemplateDomainFacade, userAbility);
+
+    @BeforeEach
+    void setUp() {
+        UserContext.set(new LoginUser(1L, 100L, "SELLER", "卖家"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
 
     private ProductCreateRequest request() {
         ProductCreateRequest request = new ProductCreateRequest();
@@ -164,5 +178,31 @@ class ProductCmdFacadeImplTest {
 
         // Assert
         verify(productDomainFacade).updateStatus(1L, ProductStatus.OFF);
+    }
+
+    @Test
+    void onShelfShouldThrowForbiddenWhenRoleIsBuyer() {
+        // Arrange
+        UserContext.set(new LoginUser(1L, 200L, "BUYER", "买家"));
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.onShelf(1L));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verifyNoInteractions(productDomainFacade, categoryDomainFacade, attributeTemplateDomainFacade);
+    }
+
+    @Test
+    void offShelfShouldThrowForbiddenWhenRoleIsBuyer() {
+        // Arrange
+        UserContext.set(new LoginUser(1L, 200L, "BUYER", "买家"));
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.offShelf(1L));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verifyNoInteractions(productDomainFacade);
     }
 }

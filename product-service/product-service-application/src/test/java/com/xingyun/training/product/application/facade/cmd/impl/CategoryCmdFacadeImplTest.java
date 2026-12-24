@@ -1,13 +1,17 @@
 package com.xingyun.training.product.application.facade.cmd.impl;
 
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
+import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.common.enums.category.CommonStatus;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.domain.aggregate.category.root.Category;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -19,6 +23,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -28,6 +33,16 @@ class CategoryCmdFacadeImplTest {
 
     private final CategoryDomainFacade categoryDomainFacade = mock(CategoryDomainFacade.class);
     private final CategoryCmdFacadeImpl facade = new CategoryCmdFacadeImpl(categoryDomainFacade);
+
+    @BeforeEach
+    void setUp() {
+        UserContext.set(new LoginUser(1L, 100L, "SELLER", "卖家"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
 
     private Category category(long id, long parentId, String name) {
         Category category = new Category();
@@ -117,5 +132,35 @@ class CategoryCmdFacadeImplTest {
 
         // Assert
         assertEquals(ProductServiceErrorCode.CATEGORY_CYCLE.getCode(), ex.getCode());
+    }
+
+    @Test
+    void createShouldThrowForbiddenWhenRoleIsBuyer() {
+        // Arrange
+        UserContext.set(new LoginUser(1L, 200L, "BUYER", "买家"));
+        CategoryCreateRequest request = new CategoryCreateRequest();
+        request.setName("手机");
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.create(request));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verifyNoInteractions(categoryDomainFacade);
+    }
+
+    @Test
+    void updateShouldThrowForbiddenWhenRoleIsBuyer() {
+        // Arrange
+        UserContext.set(new LoginUser(1L, 200L, "BUYER", "买家"));
+        CategoryUpdateRequest request = new CategoryUpdateRequest();
+        request.setName("新名");
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.update(1L, request));
+
+        // Assert
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verifyNoInteractions(categoryDomainFacade);
     }
 }
