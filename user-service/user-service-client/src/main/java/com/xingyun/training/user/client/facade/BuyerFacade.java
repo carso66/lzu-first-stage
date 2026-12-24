@@ -52,4 +52,11 @@ public interface BuyerFacade {
     @PutMapping(UserApiConstants.BUYER_STATUS)
     ApiResponse<Void> updateStatus(@PathVariable("buyerId") Long buyerId,
                                    @RequestBody UpdateStatusRequest request);
+
+    /**
+     * 查询当前登录账号对应的有效买家。
+     * 不带买家编号参数，身份只从请求的 Bearer Token 读取；支付域经此接口获取下单买家。
+     */
+    @GetMapping(UserApiConstants.BUYER_CURRENT)
+    ApiResponse<BuyerResponse> current();
 }

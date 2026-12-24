@@ -16,4 +16,7 @@ public interface BuyerQueryFacade {
 
     /** 分页查询买家列表。 */
     PageResult<BuyerResponse> page(int page, int size, String keyword, Integer status);
+
+    /** 查询当前登录账号对应的有效买家，每次实时读取账号和买家档案。 */
+    BuyerResponse current();
 }
