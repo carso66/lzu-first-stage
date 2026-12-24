@@ -7,7 +7,7 @@
 | 查询 SKU | `product-service` | `GET /internal/skus/{skuId}` | 复用 |
 | 查询商品详情 | `product-service` | `GET /api/products/{id}` | 复用 |
 | 单 SKU 扣库存 | `product-service` | `POST /internal/skus/{skuId}/deduct` | 复用 |
-| 单 SKU 回补库存 | `product-service` | `POST /internal/skus/{skuId}/restore` | 待新增，契约待提供方确认 |
+| 单 SKU 回补库存 | `product-service` | `POST /internal/skus/{skuId}/restore` | 已实现 |
 
 ## 公共约定
 
@@ -129,7 +129,7 @@
 
 **POST** `/internal/skus/{skuId}/restore`
 
-拟新增 `ProductFacade.restoreStock(Long skuId, StockRestoreRequest request)`，返回 `ApiResponse<Boolean>`。此处为建议契约，商品服务尚未实现，需由对应负责人确认并发布 client。
+复用 `product-service-client` 中的 `ProductFacade.restoreStock(Long skuId, StockRestoreRequest request)`，返回 `ApiResponse<Boolean>`。
 
 | 位置 | 字段 | Java 类型 | 说明 |
 |---|---|---|---|

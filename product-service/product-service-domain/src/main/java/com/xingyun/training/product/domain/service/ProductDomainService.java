@@ -21,7 +21,7 @@ import java.util.Map;
  **/
 public final class ProductDomainService {
 
-    private static final int MIN_DEDUCT_QUANTITY = 1;
+    private static final int MIN_STOCK_CHANGE_QUANTITY = 1;
 
     private ProductDomainService() {
     }
@@ -57,7 +57,12 @@ public final class ProductDomainService {
 
     /** 校验库存扣减数量至少为 1。 */
     public static void validateDeductQuantity(int quantity) {
-        if (quantity < MIN_DEDUCT_QUANTITY) {
+        validateStockQuantity(quantity);
+    }
+
+    /** 校验库存变更数量为正整数。 */
+    public static void validateStockQuantity(int quantity) {
+        if (quantity < MIN_STOCK_CHANGE_QUANTITY) {
             throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
     }

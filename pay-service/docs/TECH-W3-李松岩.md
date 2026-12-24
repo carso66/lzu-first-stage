@@ -27,7 +27,7 @@
 - 本周不增加重复 SKU 合并规则或下单请求幂等。两次独立提交可能生成两笔订单，客户端遇到超时应先核对订单列表。
 - 不做超时关单、真实支付、退款、分账、物流、优惠券、定时补偿或分布式事务。
 
-**评审状态**　支付服务已有七条接口声明、三张表和基础鉴权，两个 FacadeImpl 仍为占位实现。下单复用买家详情、账号详情和单 SKU 扣减接口，单 SKU 回补尚需上游提供，联调前提见第 14 节。
+**评审状态**　支付服务已有七条接口声明、三张表、基础鉴权和上游 Feign 适配，两个 FacadeImpl 仍为占位实现。商品服务已提供单 SKU 扣减和回补接口，联调前提见第 14 节。
 
 ## 3. 用例
 
@@ -201,7 +201,7 @@ flowchart TD
 
 参照 W1 时序图，从鉴权成功后开始，展示 Controller、Facade、CmdFacade、领域服务、领域门面、外部能力、仓储和转换器。图中 `OrderFacade` 表示其应用层实现，外部能力分别由 `UserAbilityProvider.getDefault()` 和 `ProductAbilityProvider.getDefault()` 获取。`UserAbility` 经 UserAbilityImpl、UserProxy 和用户 client 调用用户服务，`ProductAbility` 经 ProductAbilityImpl、ProductProxy 和商品 client 调用商品服务，请求透传 Authorization，库存写请求禁用自动重试。仓储经 PO 转换及 Mapper 写入交易库，与 W1 一致在图中收口到 Repository。
 
-下图为目标调用设计。买家详情、账号详情和单 SKU 扣减复用现有接口，单 SKU 回补依赖上游补齐。
+下图为目标调用设计。买家详情、账号详情和单 SKU 库存扣减、回补均通过上游 client 调用。
 
 **① 请求入口与参数校验**
 
@@ -317,7 +317,7 @@ sequenceDiagram
     alt 存在扣减失败
         loop 逐项回补 deductedItems，不包含未确认成功的项
             OrderCmdFacade->>ProductAbility: restoreStock(skuId, quantity)
-            ProductAbility->>ProductService: 单 SKU 回补，接口待补齐
+            ProductAbility->>ProductService: POST /internal/skus/{skuId}/restore，quantity
             alt 回补成功
                 ProductAbility-->>OrderCmdFacade: 正常返回
             else 回补失败
@@ -388,7 +388,7 @@ sequenceDiagram
     actor Client as 买家
     loop 逐项回补本次 deductedItems，事务外执行
         OrderCmdFacade->>ProductAbility: restoreStock(skuId, quantity)
-        ProductAbility->>ProductService: 单 SKU 回补，接口待补齐
+        ProductAbility->>ProductService: POST /internal/skus/{skuId}/restore，quantity
         alt 回补成功
             ProductService-->>ProductAbility: 回补成功
             ProductAbility-->>OrderCmdFacade: 正常返回
@@ -588,7 +588,7 @@ actor Client as 买家
     Note right of OrderCmdFacade: 仅在取消事务提交成功后继续
     loop 按订单明细中的 skuId 和 quantity 逐项回补
         OrderCmdFacade->>ProductAbility: restoreStock(skuId, quantity)
-        ProductAbility->>ProductService: 单 SKU 回补，接口待补齐
+        ProductAbility->>ProductService: POST /internal/skus/{skuId}/restore，quantity
         alt 回补成功
             ProductService-->>ProductAbility: 成功
             ProductAbility-->>OrderCmdFacade: 正常返回
@@ -951,7 +951,7 @@ actor Client as 调用方
 | 查询规格 | `GET /internal/skus/{skuId}`，取 `id, productId, price, stock, status` | [ProductFacade](../../product-service/product-service-client/src/main/java/com/xingyun/training/product/client/facade/ProductFacade.java) 已声明 |
 | 查询所属商品 | `GET /api/products/{id}`，取 `name, status` | 已声明。同一次请求按 `productId` 复用结果 |
 | 单 SKU 扣库存 | 复用 `POST /internal/skus/{skuId}/deduct`，请求体为正数 `quantity`，支付侧顺序调用 | 已有接口，无订单号及幂等参数 |
-| 单 SKU 回补 | 传 `skuId` 和正数 `quantity`，不要求商品侧处理订单和整批原子操作 | 接口路径及响应待商品服务负责人确认，不能用负数扣减代替 |
+| 单 SKU 回补 | 传 `skuId` 和正数 `quantity` | `ProductFacade.restoreStock`，`POST /internal/skus/{skuId}/restore` |
 
 ## 8. 关键方案
 
@@ -1039,7 +1039,7 @@ WHERE order_no = ? AND account_id = ? AND status = 'CREATED';
 
 ### 8.5 逐 SKU 库存补偿与告警
 
-`ProductAbility` 以 `deductStock(skuId, quantity)` 和 `restoreStock(skuId, quantity)` 定义单 SKU 库存操作，商品服务的适配实现在后续步骤完成。
+`ProductAbility` 通过商品 client 的 `deductStock(skuId, request)` 和 `restoreStock(skuId, request)` 调用单 SKU 库存接口。
 
 下单先完成全部前置校验，再顺序扣减。`OrderCmdFacadeImpl` 在本次请求内维护 `deductedItems`，只追加已确认扣减成功的 SKU 和数量，不增加补偿表。相同 SKU 多次出现在清单时按实际成功调用记录各项，不增加合并规则。
 
@@ -1072,7 +1072,7 @@ log.error(
 
 现有扣减接口没有幂等参数，回补也不假定幂等，库存写请求关闭自动重试。超时可能发生在商品侧已执行之后，记录订单号、当前 SKU、数量和阶段用于人工核查，不将未确认成功的项直接加入回补清单。部分回补后不得整体重放清单，避免重复加库存。取消接口仍拒绝重复取消，不作为补偿重试入口。
 
-单 SKU 回补接口尚未提供，具体路径和响应待商品服务负责人确认。建议数量必须为正，并允许商品下架或 SKU 禁用后归还库存，不要求商品侧建立订单级操作记录。本期同步回补和日志不承诺覆盖进程中断等所有情况。
+商品服务的单 SKU 回补要求正整数数量，允许商品下架或 SKU 禁用后归还库存。同步回补和日志覆盖本次请求中可捕获的失败。
 
 ### 8.6 分页与明细回填
 
@@ -1196,5 +1196,5 @@ pay-service
 | 支付侧实现 | 七条路由为骨架，订单表已有账号 ID、买家 ID 和库存回补状态字段 | 按 §5 和 §6 补齐支付侧流程，按 §10 验收 |
 | 用户服务 | 新版登录签发角色 ID，买家详情和账号详情均已有接口 | 使用新版登录重新获取 Token，用账号 ID 与买家 ID 不同的数据联调 |
 | 商品查询 | SKU 响应没有商品名称 | 支付侧组合现有 SKU 和商品详情查询，不要求扩充查询响应 |
-| 库存协作 | 复用已有单 SKU 扣减，单 SKU 回补待补齐 | 按 [接口说明](Week3-支付服务OpenFeign接口说明.md) 确认 SKU、数量和响应语义，不再要求订单级库存记录或整批操作 |
+| 库存协作 | 通过商品 client 调用单 SKU 扣减与回补 | 按 [接口说明](Week3-支付服务OpenFeign接口说明.md) 验证 SKU、数量和响应语义 |
 | 验收证据 | 评审稿阶段尚无真实联调结论 | 上游就绪前可用 Mockito、H2 验证支付侧逻辑。真实库存与回补结果须在三服务联调时核实 |

@@ -11,6 +11,11 @@ import lombok.Data;
 @Data
 public class SkuInfo {
 
+    /** 所属商品处于上架状态。 */
+    public static final int PRODUCT_ON_SHELF = 1;
+    /** 所属商品处于草稿或已下架状态。 */
+    public static final int PRODUCT_NOT_ON_SHELF = 0;
+
     /** 商品规格 ID */
     private Long skuId;
     /** 所属商品 ID */

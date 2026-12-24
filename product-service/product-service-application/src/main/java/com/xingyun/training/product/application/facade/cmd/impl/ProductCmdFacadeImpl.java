@@ -6,6 +6,7 @@ import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.client.domain.request.product.ProductCreateRequest;
 import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
+import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
 import com.xingyun.training.product.client.domain.response.product.ProductResponse;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
@@ -59,6 +60,17 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
             throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
         }
         productDomainFacade.deductStock(skuId, request.getQuantity());
+        return true;
+    }
+
+    /** 在本地写事务中回补单个 SKU 已扣减的库存。 */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean restoreStock(Long skuId, StockRestoreRequest request) {
+        if (request == null || request.getQuantity() == null) {
+            throw new BizException(ProductServiceErrorCode.PARAM_ERROR);
+        }
+        productDomainFacade.restoreStock(skuId, request.getQuantity());
         return true;
     }
 

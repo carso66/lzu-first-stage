@@ -29,6 +29,9 @@ public interface ProductRepository {
     /** 对启用且余量充足的规格原子扣减正整数件数，以影响行数判断成功。 */
     boolean deductStock(Long skuId, int quantity);
 
+    /** 原子回补单个 SKU 的库存，以影响行数确认写入。 */
+    boolean restoreStock(Long skuId, int quantity);
+
     /** 仅更新商品状态及相应审计字段。 */
     void updateStatus(Long id, ProductStatusEnum status);
 }

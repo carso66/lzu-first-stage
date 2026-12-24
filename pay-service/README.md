@@ -4,12 +4,16 @@ W3 项目。DDD 多模块骨架已初始化，可编译/启动；W3 补业务实
 
 ## 启动
 
+在仓库根目录先安装上游 client 及其依赖，再打包支付服务。
+
 ```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-export PATH=$JAVA_HOME/bin:$PATH
+mvn -f user-service/pom.xml -pl user-service-client -am -DskipTests install
+mvn -f product-service/pom.xml -pl product-service-client -am -DskipTests install
 mvn -f pay-service/pom.xml -DskipTests clean package
 java -jar pay-service/pay-service-server/target/pay-service-server-1.0.0-SNAPSHOT.jar
 ```
+
+本地直连联调时，将 `USER_SERVICE_URL` 和 `PRODUCT_SERVICE_URL` 分别设为用户、商品服务的 HTTP 地址。使用 Nacos 联调时，留空这两个变量，Feign 按服务名发现实例。
 
 Swagger：http://localhost:8083/swagger-ui.html
 

@@ -146,6 +146,19 @@ public class ProductRepositoryImpl implements ProductRepository {
         return updated > 0;
     }
 
+    /** 原子增加库存，允许向禁用规格回补并防止超出整数上限。 */
+    @Override
+    public boolean restoreStock(Long skuId, int quantity) {
+        if (skuId == null || quantity <= 0) {
+            return false;
+        }
+        return skuMapper.update(null, new LambdaUpdateWrapper<SkuPO>()
+                .eq(SkuPO::getId, skuId)
+                .le(SkuPO::getStock, Integer.MAX_VALUE - quantity)
+                .set(SkuPO::getUpdatedAt, System.currentTimeMillis())
+                .setSql("stock = stock + {0}", quantity)) == 1;
+    }
+
     /** 仅更新商品状态及更新时间。 */
     @Override
     public void updateStatus(Long id, ProductStatusEnum status) {

@@ -2,8 +2,10 @@ package com.xingyun.training.product.application.converter;
 
 import com.xingyun.training.product.application.domain.request.product.ProductCreateRequestVO;
 import com.xingyun.training.product.application.domain.request.product.StockDeductRequestVO;
+import com.xingyun.training.product.application.domain.request.product.StockRestoreRequestVO;
 import com.xingyun.training.product.client.domain.request.product.ProductCreateRequest;
 import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
+import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.factory.Mappers;
@@ -25,4 +27,7 @@ public interface ProductRequestConverter {
 
     /** 扣减规格库存。 */
     StockDeductRequest toRequest(StockDeductRequestVO vo);
+
+    /** 转换交易库存回补请求。 */
+    StockRestoreRequest toRequest(StockRestoreRequestVO vo);
 }

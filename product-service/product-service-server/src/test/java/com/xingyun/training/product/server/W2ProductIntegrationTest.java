@@ -508,6 +508,53 @@ class W2ProductIntegrationTest {
         assertEquals(5, skuMapper.selectById(offShelfSku.getId()).getStock());
     }
 
+    @Test
+    void restoresStockForAnOffShelfProductAndDisabledSku() throws Exception {
+        // Arrange
+        String token = issueToken(VALID_SELLER_ACCOUNT_ID, "SELLER", "valid-seller");
+        long categoryId = createCategory(token, 0L, "回补库存", 1);
+        ProductPO product = insertProduct(categoryId, ProductStatusEnum.OFF);
+        SkuPO sku = insertSku(product.getId(), "已禁用", 19900L, 3, CommonStatusEnum.DISABLED.getCode());
+        String path = ProductApiConstants.SKU_RESTORE.replace("{skuId}", sku.getId().toString());
+
+        // Act
+        MvcResult result = performJson(HttpMethod.POST, path, token, Map.of("quantity", 2));
+        SkuPO stored = skuMapper.selectById(sku.getId());
+
+        // Assert
+        assertTrue(expectSuccess(result).asBoolean());
+        assertEquals(5, stored.getStock());
+        assertEquals(CommonStatusEnum.DISABLED.getCode(), stored.getStatus());
+        assertEquals(ProductStatusEnum.OFF.name(), productMapper.selectById(product.getId()).getStatus());
+    }
+
+    @Test
+    void rejectsInvalidStockRestoreWithoutChangingPersistedStock() throws Exception {
+        // Arrange
+        String token = issueToken(VALID_SELLER_ACCOUNT_ID, "SELLER", "valid-seller");
+        long categoryId = createCategory(token, 0L, "回补边界", 1);
+        ProductPO product = insertProduct(categoryId, ProductStatusEnum.ON);
+        SkuPO sku = insertSku(product.getId(), "满库存", 19900L, Integer.MAX_VALUE,
+                CommonStatusEnum.ENABLED.getCode());
+        String path = ProductApiConstants.SKU_RESTORE.replace("{skuId}", sku.getId().toString());
+        String missingPath = ProductApiConstants.SKU_RESTORE.replace("{skuId}", "99999999");
+
+        // Act
+        MvcResult unauthenticated = performJson(HttpMethod.POST, path, null, Map.of("quantity", 1));
+        MvcResult zero = performJson(HttpMethod.POST, path, token, Map.of("quantity", 0));
+        MvcResult decimal = performRawJson(HttpMethod.POST, path, token, "{\"quantity\":1.5}");
+        MvcResult missing = performJson(HttpMethod.POST, missingPath, token, Map.of("quantity", 1));
+        MvcResult overflow = performJson(HttpMethod.POST, path, token, Map.of("quantity", 1));
+
+        // Assert
+        expectError(unauthenticated, 401, ProductServiceErrorCode.UNAUTHORIZED.getCode());
+        expectError(zero, 400, ProductServiceErrorCode.PARAM_ERROR.getCode());
+        expectError(decimal, 400, ProductServiceErrorCode.PARAM_ERROR.getCode());
+        expectError(missing, 404, ProductServiceErrorCode.SKU_NOT_FOUND.getCode());
+        expectError(overflow, 500, ProductServiceErrorCode.INTERNAL_ERROR.getCode());
+        assertEquals(Integer.MAX_VALUE, skuMapper.selectById(sku.getId()).getStock());
+    }
+
     /**
      * PRD §6.2 (7) 防超卖场景。10 个线程同时对同一个仅剩 1 件库存的可售 SKU 各扣 1 件。
      * 预期恰好 1 个请求成功、9 个请求返回库存不足（业务码 4202），无其他异常，数据库库存最终为 0。

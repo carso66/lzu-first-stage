@@ -4,6 +4,7 @@ import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.query.ProductQueryFacade;
 import com.xingyun.training.product.client.domain.request.product.ProductCreateRequest;
 import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
+import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
 import com.xingyun.training.product.client.domain.response.product.ProductResponse;
 import com.xingyun.training.product.client.domain.response.product.SkuResponse;
 import com.xingyun.training.product.client.facade.ProductFacade;
@@ -73,5 +74,11 @@ public class ProductFacadeImpl implements ProductFacade {
     @Override
     public ApiResponse<Boolean> deductStock(Long skuId, StockDeductRequest request) {
         return ResponseUtil.success(cmdFacade.deductStock(skuId, request));
+    }
+
+    /** 回补单个 SKU 的库存。 */
+    @Override
+    public ApiResponse<Boolean> restoreStock(Long skuId, StockRestoreRequest request) {
+        return ResponseUtil.success(cmdFacade.restoreStock(skuId, request));
     }
 }
