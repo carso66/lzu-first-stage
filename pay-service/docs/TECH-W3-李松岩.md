@@ -553,7 +553,7 @@ participant OrderCmdFacade
         OrderDomainFacade->>OrderRepository: findByOrderNoAndAccountIdForUpdate
         OrderRepository-->>OrderDomainFacade: Optional Order
         OrderDomainFacade-->>OrderCmdFacade: 已锁定订单，不存在则抛 ORDER_NOT_FOUND
-        OrderCmdFacade->>OrderDomainService: cancel(order)，校验 CREATED 并准备取消状态
+        OrderCmdFacade->>OrderDomainService: assertCreated(order)，校验 CREATED
         break 订单不存在或非待支付
             Note over OrderCmdFacade,OrderRepository: 事务回滚，全局处理器返回 404 或 409，不回补库存
         end
@@ -571,7 +571,7 @@ participant OrderCmdFacade
         end
         OrderCmdFacade->>OrderDomainFacade: cancel(order)
         OrderDomainFacade->>OrderRepository: 条件更新 CREATED 到 CANCELLED，回补置 PENDING
-        Note right of OrderDomainFacade: 校验影响行数为 1
+        Note right of OrderDomainFacade: 校验影响行数为 1，再更新领域对象状态
         Note over OrderCmdFacade,PaymentRepository: 全部成功才提交，任一失败全部回滚并结束请求
     end
 ```
