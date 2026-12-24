@@ -41,7 +41,7 @@ Swagger：http://localhost:8082/swagger-ui.html
 | POST | /api/products | 发布商品 |
 | GET | /api/products/{id} | 商品详情 |
 | GET | /api/products/page | 商品分页 |
-| PUT | /api/products/{id}/on | 上架 |
+| PUT | /api/products/{id}/on | 上架成功返回布尔值 `data: true` |
 | PUT | /api/products/{id}/off | 下架 |
 | GET | /internal/skus/{skuId} | 内部 SKU 查询 |
 | POST | /internal/skus/{skuId}/deduct | 内部扣库存 |
@@ -66,3 +66,14 @@ Swagger：http://localhost:8082/swagger-ui.html
 3. 实现类目、属性、商品/SKU、上下架。
 4. 实现内部 SKU 查询和扣库存。
 5. 单测 + Swagger + PR。
+
+
+## 第三周身份与库存接口约定
+
+- User 登录返回的 accountId 是账号编号，userId 按角色对应 buyerId 或 sellerId。仅有账号且未建立买家档案时，userId 为空。身份映射更新后须重新登录获取 Token。
+- POST /internal/skus/{skuId}/deduct 要求有效登录、BUYER 角色以及非空买家业务 ID。未登录返回 401，卖家或缺少买家档案身份返回 403。
+- Pay 下单入口通过 User 查询当前买家档案，核对其 accountId 与登录账号一致且买家启用。Product 的买家角色检查不会实时查询买家状态。
+- Product 扣库存仍校验商品 ON、SKU 启用和库存足够。商品不可售与扣减失败目前统一返回 409 / 4202，Pay 须结合预检结果处理。
+- SKU 响应的 id 映射为 Pay.SkuInfo.skuId，productId 用于查询商品详情，商品名取详情 name。SKU 的 status=1 与商品 status=ON 分别检查。
+- 上架成功固定返回 {"code":0,"message":"success","data":true}。库存扣减成功也返回 data=true，失败时抛出业务异常。
+- 本次范围为买家身份映射与角色校验，服务调用身份、库存回补和扣减幂等需另行设计。持有效买家 Token 的直接请求仍可调用库存接口。

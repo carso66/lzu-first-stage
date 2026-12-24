@@ -62,7 +62,7 @@ public interface ProductFacade {
             @RequestParam(name = "categoryId", required = false) Long categoryId);
 
     @PutMapping("/api/products/{id}/on")
-    ApiResponse<Void> onShelf(@PathVariable("id") Long id);
+    ApiResponse<Boolean> onShelf(@PathVariable("id") Long id);
 
     @PutMapping("/api/products/{id}/off")
     ApiResponse<Void> offShelf(@PathVariable("id") Long id);

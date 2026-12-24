@@ -6,6 +6,7 @@ import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
+import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.request.account.CreateAccountRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
@@ -42,17 +43,20 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
     private final TokenAbilityProvider tokenAbilityProvider;
     private final SmsAbility smsAbility;
     private final SellerDomainFacade sellerDomainFacade;
+    private final BuyerDomainFacade buyerDomainFacade;
 
     public AccountCmdFacadeImpl(AccountDomainFacade accountDomainFacade,
                                 PasswordAbilityProvider passwordAbilityProvider,
                                 TokenAbilityProvider tokenAbilityProvider,
                                 SmsAbility smsAbility,
-                                SellerDomainFacade sellerDomainFacade) {
+                                SellerDomainFacade sellerDomainFacade,
+                                BuyerDomainFacade buyerDomainFacade) {
         this.accountDomainFacade = accountDomainFacade;
         this.passwordAbilityProvider = passwordAbilityProvider;
         this.tokenAbilityProvider = tokenAbilityProvider;
         this.smsAbility = smsAbility;
         this.sellerDomainFacade = sellerDomainFacade;
+        this.buyerDomainFacade = buyerDomainFacade;
     }
 
     /**
@@ -66,11 +70,13 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         AccountDomainService.checkLogin(account, request.getPassword(), passwordAbility);
 
         AccountInfo info = account.getAccountInfo();
-        // 账号 ID 用于鉴权，卖家详情接口需要卖家档案 ID。
+        // 账号 ID 标识登录账号，userId 对应当前角色的业务档案 ID。
         Long accountId = account.getId();
-        Long userId = accountId;
+        Long userId = null;
         if (info.getRole() == UserTypeEnum.SELLER) {
             userId = sellerDomainFacade.getByAccountId(accountId).getId();
+        } else if (info.getRole() == UserTypeEnum.BUYER) {
+            userId = findBuyerId(accountId);
         }
         UserContext userContext = new UserContext(accountId, userId,
                 info.getRole().name(), info.getName());
@@ -139,5 +145,17 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         SmsCodeResponse response = new SmsCodeResponse();
         response.setCode(smsAbility.sendCode(request.getPhone()));
         return response;
+    }
+
+    /** 兼容仅创建账号的历史数据，缺少档案时不签发买家档案 ID。 */
+    private Long findBuyerId(Long accountId) {
+        try {
+            return buyerDomainFacade.getByAccountId(accountId).getId();
+        } catch (BizException exception) {
+            if (exception.getCode() == UserServiceErrorCode.BUYER_NOT_FOUND.getCode()) {
+                return null;
+            }
+            throw exception;
+        }
     }
 }

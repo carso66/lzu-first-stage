@@ -103,7 +103,7 @@ public class ProductController {
 
     @Operation(summary = "上架自己的商品")
     @PutMapping("/api/products/{id}/on")
-    public ApiResponse<Void> onShelf(@PathVariable("id") Long id) {
+    public ApiResponse<Boolean> onShelf(@PathVariable("id") Long id) {
         return facade.onShelf(id);
     }
 
