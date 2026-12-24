@@ -20,7 +20,10 @@ public enum ErrorCode {
     ATTRIBUTE_REQUIRED(4004, "必填属性缺失"),
     PRODUCT_NOT_FOUND(4101, "商品不存在"),
     SKU_NOT_FOUND(4201, "SKU 不存在"),
-    STOCK_NOT_ENOUGH(4202, "库存不足");
+    STOCK_NOT_ENOUGH(4202, "库存不足"),
+    STOCK_DEDUCTION_NOT_FOUND(4203, "扣减记录不存在"),
+    STOCK_REQUEST_CONFLICT(4204, "库存请求与原记录冲突"),
+    STOCK_RESTORE_OVERFLOW(4205, "回补库存超过上限");
 
     private final int code;
     private final String message;

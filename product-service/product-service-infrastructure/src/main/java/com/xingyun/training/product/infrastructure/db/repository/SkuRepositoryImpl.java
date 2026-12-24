@@ -128,4 +128,17 @@ public class SkuRepositoryImpl implements SkuRepository {
 
         return mapper.update(null, update) == 1;
     }
+
+    @Override
+    public boolean restoreStock(Long skuId, int quantity) {
+        if (quantity < 1) {
+            throw new BizException(ErrorCode.PARAM_ERROR);
+        }
+        var update = new LambdaUpdateWrapper<SkuPO>()
+                .eq(SkuPO::getId, skuId)
+                .le(SkuPO::getStock, Integer.MAX_VALUE - quantity)
+                .setIncrBy(SkuPO::getStock, quantity)
+                .set(SkuPO::getUpdatedAt, System.currentTimeMillis());
+        return mapper.update(null, update) == 1;
+    }
 }

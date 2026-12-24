@@ -12,6 +12,8 @@ import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
+import com.xingyun.training.product.client.request.StockRestoreRequest;
+import com.xingyun.training.product.application.domain.request.StockRestoreRequestVO;
 import org.mapstruct.Mapper;
 import org.mapstruct.factory.Mappers;
 
@@ -30,4 +32,6 @@ public interface ProductRequestConverter {
     SkuRequest toRequest(SkuRequestVO vo);
 
     StockDeductRequest toRequest(StockDeductRequestVO vo);
+
+    StockRestoreRequest toRequest(StockRestoreRequestVO vo);
 }

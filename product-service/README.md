@@ -44,7 +44,8 @@ Swagger：http://localhost:8082/swagger-ui.html
 | PUT | /api/products/{id}/on | 上架成功返回布尔值 `data: true` |
 | PUT | /api/products/{id}/off | 下架 |
 | GET | /internal/skus/{skuId} | 内部 SKU 查询 |
-| POST | /internal/skus/{skuId}/deduct | 内部扣库存 |
+| POST | /internal/skus/{skuId}/deduct | 内部扣库存，可选 deductRequestId 启用幂等 |
+| POST | /internal/skus/{skuId}/restore | 按原编号全量回补库存，重复调用仅加回一次 |
 
 ## 必修
 
@@ -77,3 +78,5 @@ Swagger：http://localhost:8082/swagger-ui.html
 - SKU 响应的 id 映射为 Pay.SkuInfo.skuId，productId 用于查询商品详情，商品名取详情 name。SKU 的 status=1 与商品 status=ON 分别检查。
 - 上架成功固定返回 {"code":0,"message":"success","data":true}。库存扣减成功也返回 data=true，失败时抛出业务异常。
 - 本次范围为买家身份映射与角色校验，服务调用身份、库存回补和扣减幂等需另行设计。持有效买家 Token 的直接请求仍可调用库存接口。
+
+新增库存回补和编号幂等的字段、错误码及部署步骤见 [W3 库存接口说明](docs/W3-STOCK-API.md)。已有库使用 docs/sql/V20261224__add_stock_deduction.sql 增量建表。

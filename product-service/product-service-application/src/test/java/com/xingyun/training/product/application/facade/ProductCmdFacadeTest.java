@@ -6,6 +6,7 @@ import com.xingyun.training.product.application.facade.domain.AttributeTemplateD
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.application.facade.domain.SkuDomainFacade;
+import com.xingyun.training.product.application.facade.domain.StockDeductionDomainFacade;
 import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
@@ -34,8 +35,9 @@ class ProductCmdFacadeTest {
     private final AttributeTemplateDomainFacade templates = mock(AttributeTemplateDomainFacade.class);
     private final ProductDomainFacade products = mock(ProductDomainFacade.class);
     private final SkuDomainFacade skus = mock(SkuDomainFacade.class);
+    private final StockDeductionDomainFacade deductions = mock(StockDeductionDomainFacade.class);
     private final ProductCmdFacadeImpl cmd = new ProductCmdFacadeImpl(
-            new UserAbilityProvider(users), categories, templates, products, skus);
+            new UserAbilityProvider(users), categories, templates, products, skus, deductions);
 
     @BeforeEach
     void login() {

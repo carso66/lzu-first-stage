@@ -207,7 +207,7 @@ class ProductHttpAcceptanceTest {
         }
 
         // Assert
-        assertEquals(12, count);
+        assertEquals(13, count);
         assertEquals("bearer", docs.at("/components/securitySchemes/bearerAuth/scheme").asText());
     }
 

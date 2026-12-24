@@ -59,8 +59,8 @@ public class GlobalExceptionHandler {
         return switch (code) {
             case 401 -> HttpStatus.UNAUTHORIZED;
             case 403 -> HttpStatus.FORBIDDEN;
-            case 404, 4001, 4101, 4201 -> HttpStatus.NOT_FOUND;
-            case 409, 4002, 4202 -> HttpStatus.CONFLICT;
+            case 404, 4001, 4101, 4201, 4203 -> HttpStatus.NOT_FOUND;
+            case 409, 4002, 4202, 4204, 4205 -> HttpStatus.CONFLICT;
             case 500 -> HttpStatus.INTERNAL_SERVER_ERROR;
             default -> HttpStatus.BAD_REQUEST;
         };
