@@ -662,7 +662,7 @@ participant PaymentCmdFacade
     participant PaymentDomainService
     PaymentCmdFacade->>PaymentCmdFacade: 校验 channel 为 MOCK，非法则抛 PARAM_ERROR
     rect rgb(228, 237, 251)
-        Note right of PaymentCmdFacade: CmdFacadeImpl 的 @Transactional 本地事务
+        Note right of PaymentCmdFacade: TransactionTemplate 开启独立本地事务
         PaymentCmdFacade->>OrderDomainFacade: lockByOrderNoAndAccountId(orderNo, accountId)
         OrderDomainFacade->>OrderRepository: findByOrderNoAndAccountIdForUpdate
         OrderRepository-->>OrderDomainFacade: Optional Order
@@ -981,10 +981,10 @@ actor Client as 调用方
 |---|---|---|
 | 下单 | `OrderCmdFacadeImpl` 通过 `TransactionTemplate` 保存主表和所有明细 | 先校验、计价、逐 SKU 扣减，中途失败或落单失败时回补已成功项 |
 | 取消 | `OrderCmdFacadeImpl` 通过 `TransactionTemplate` 锁订单、处理支付单并写入 CANCELLED 和 PENDING | 提交后回补，确认成功后用另一短事务更新回补状态 |
-| 发起支付 | `PaymentCmdFacadeImpl` 写方法使用 `@Transactional`，锁订单、查重、必要时新增支付单 | 无远程调用 |
+| 发起支付 | `PaymentCmdFacadeImpl` 通过 `TransactionTemplate` 锁订单、查重、必要时新增支付单 | 唯一键冲突回滚后可开启独立事务重读 |
 | 模拟成功 | `PaymentCmdFacadeImpl` 写方法使用 `@Transactional`，定位订单、按固定顺序加锁并联动更新 | 无远程调用 |
 
-下单与取消入口不包外层事务，保证模板返回时局部事务已经结束。下单补偿覆盖扣减中途失败和订单持久化事务失败，响应转换或网络回写失败不能触发已提交订单的回补。禁止同类自调用绕过代理。
+下单与取消入口使用 `Propagation.NEVER` 拒绝加入已有事务，订单写入和回补状态确认分别在事务模板内执行。下单补偿覆盖扣减中途失败和订单持久化事务失败，响应转换或网络回写失败不能触发已提交订单的回补。禁止同类自调用绕过代理。
 
 ### 8.4 支付幂等与并发控制
 
