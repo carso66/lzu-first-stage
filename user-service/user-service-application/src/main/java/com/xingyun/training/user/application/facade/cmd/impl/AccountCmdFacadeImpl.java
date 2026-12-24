@@ -6,6 +6,8 @@ import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.facade.cmd.AccountCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
+import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
 import com.xingyun.training.user.client.domain.request.account.CreateAccountRequest;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
@@ -40,15 +42,21 @@ import java.util.Objects;
 public class AccountCmdFacadeImpl implements AccountCmdFacade {
 
     private final AccountDomainFacade accountDomainFacade;
+    private final SellerDomainFacade sellerDomainFacade;
+    private final BuyerDomainFacade buyerDomainFacade;
     private final PasswordAbilityProvider passwordAbilityProvider;
     private final TokenAbilityProvider tokenAbilityProvider;
     private final SmsAbility smsAbility;
 
     public AccountCmdFacadeImpl(AccountDomainFacade accountDomainFacade,
+                                SellerDomainFacade sellerDomainFacade,
+                                BuyerDomainFacade buyerDomainFacade,
                                 PasswordAbilityProvider passwordAbilityProvider,
                                 TokenAbilityProvider tokenAbilityProvider,
                                 SmsAbility smsAbility) {
         this.accountDomainFacade = accountDomainFacade;
+        this.sellerDomainFacade = sellerDomainFacade;
+        this.buyerDomainFacade = buyerDomainFacade;
         this.passwordAbilityProvider = passwordAbilityProvider;
         this.tokenAbilityProvider = tokenAbilityProvider;
         this.smsAbility = smsAbility;
@@ -65,13 +73,21 @@ public class AccountCmdFacadeImpl implements AccountCmdFacade {
         AccountDomainService.checkLogin(account, request.getPassword(), passwordAbility);
 
         AccountInfo info = account.getAccountInfo();
-        UserContext userContext = new UserContext(account.getId(), account.getId(),
+        Long accountId = account.getId();
+        // 账号 ID 用于鉴权，买家/卖家登录时 userId 指向各自独立的档案 ID。
+        Long userId = accountId;
+        if (info.getRole() == UserTypeEnum.SELLER) {
+            userId = sellerDomainFacade.getByAccountId(accountId).getId();
+        } else if (info.getRole() == UserTypeEnum.BUYER) {
+            userId = buyerDomainFacade.getByAccountId(accountId).getId();
+        }
+        UserContext userContext = new UserContext(accountId, userId,
                 info.getRole().name(), info.getName());
         TokenAbility tokenAbility = tokenAbilityProvider.getDefault();
         LoginResponse response = new LoginResponse();
         response.setToken(tokenAbility.issue(userContext));
-        response.setAccountId(account.getId());
-        response.setUserId(account.getId());
+        response.setAccountId(accountId);
+        response.setUserId(userId);
         response.setRole(info.getRole().name());
         response.setName(info.getName());
         return response;
