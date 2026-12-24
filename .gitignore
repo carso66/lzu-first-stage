@@ -15,3 +15,6 @@ user-service/docs/W1-课堂回讲/
 
 # 忽略 output
 output
+
+# 忽略 tmp
+.tmp
