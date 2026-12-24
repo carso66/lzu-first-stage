@@ -2,6 +2,8 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 
 import com.xingyun.training.product.application.ability.UserAbilityProvider;
 import com.xingyun.training.product.application.converter.ProductConverter;
+import com.xingyun.training.product.application.security.UserContext;
+import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
@@ -103,6 +105,13 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
     @Override
     @Transactional
     public boolean deductStock(Long skuId, StockDeductRequest request) {
+        LoginUser user = UserContext.get();
+        if (user == null || user.getAccountId() == null) {
+            throw new BizException(ErrorCode.UNAUTHORIZED);
+        }
+        if (!"BUYER".equals(user.getRole()) || user.getUserId() == null) {
+            throw new BizException(ErrorCode.FORBIDDEN);
+        }
         Integer quantity = request.getQuantity();
         ProductDomainService.validateDeductQuantity(quantity);
         Sku sku = skus.getById(skuId);
