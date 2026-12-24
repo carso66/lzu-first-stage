@@ -80,3 +80,16 @@ Swagger：http://localhost:8082/swagger-ui.html
 - 本次范围为买家身份映射与角色校验，服务调用身份、库存回补和扣减幂等需另行设计。持有效买家 Token 的直接请求仍可调用库存接口。
 
 新增库存回补和编号幂等的字段、错误码及部署步骤见 [W3 库存接口说明](docs/W3-STOCK-API.md)。已有库使用 docs/sql/V20261224__add_stock_deduction.sql 增量建表。
+
+
+## 可执行 JAR 打包
+
+在仓库根目录执行以下命令，或在 IDEA 的 Maven 面板选择 product-service 父项目的 Lifecycle → package。
+
+```powershell
+mvn -f product-service/pom.xml clean package
+```
+
+运行包位于 product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar。server 模块使用 Spring Boot Maven 插件重新打包，运行方式为 java -jar 后接该文件路径。使用 Java 21，启动参数可接在文件名后覆盖端口、数据源与服务发现配置。生成的 .jar.original 为重新打包前的普通 JAR。
+
+本版运行包已在独立本机测试端口实测健康检查和回补 OpenAPI 定义。H2 内存数据不随 JAR 分发。库存回补的表结构与上线步骤见 docs/W3-STOCK-API.md。
