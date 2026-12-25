@@ -23,7 +23,7 @@ public final class OrderDomainService {
 
     /**
      * 检查买家档案存在、编号与关联账号匹配且启用；失败抛 FORBIDDEN。
-     * 关联账号实时启用状态由 UserAbility 适配层另行核实，不只依赖本对象。
+     * UserAbility 组合实时账号状态与角色，本规则还需同时核实档案和账号均启用且为BUYER。
      * @param buyer 用户能力返回的档案
      * @param accountId 已校验的登录账号编号
      * @param buyerId 已校验的登录买家档案编号
