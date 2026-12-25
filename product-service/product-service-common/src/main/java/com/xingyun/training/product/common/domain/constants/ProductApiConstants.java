@@ -47,6 +47,9 @@ public final class ProductApiConstants {
     /** 扣减规格库存。 */
     public static final String SKU_DEDUCT = "/internal/skus/{skuId}/deduct";
 
+    /** 单 SKU 原子回补库存接口。 */
+    public static final String SKU_RESTORE = "/internal/skus/{skuId}/restore";
+
     private ProductApiConstants() {
     }
 }

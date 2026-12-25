@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.controller;
 import com.xingyun.training.product.application.converter.ProductRequestConverter;
 import com.xingyun.training.product.application.converter.ProductVOConverter;
 import com.xingyun.training.product.application.domain.request.product.StockDeductRequestVO;
+import com.xingyun.training.product.application.domain.request.product.StockRestoreRequestVO;
 import com.xingyun.training.product.application.domain.response.product.SkuResponseVO;
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.common.domain.constants.ProductApiConstants;
@@ -45,5 +46,14 @@ public class SkuController {
             @PathVariable("skuId") Long skuId,
             @Valid @RequestBody StockDeductRequestVO vo) {
         return facade.deductStock(skuId, ProductRequestConverter.INSTANCE.toRequest(vo));
+    }
+
+    /** 回补单个 SKU 的库存。 */
+    @Operation(summary = "回补规格库存")
+    @PostMapping(ProductApiConstants.SKU_RESTORE)
+    public ApiResponse<Boolean> restoreStock(
+            @PathVariable("skuId") Long skuId,
+            @Valid @RequestBody StockRestoreRequestVO vo) {
+        return facade.restoreStock(skuId, ProductRequestConverter.INSTANCE.toRequest(vo));
     }
 }

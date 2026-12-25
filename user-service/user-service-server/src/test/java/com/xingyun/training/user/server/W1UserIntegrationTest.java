@@ -2,10 +2,12 @@ package com.xingyun.training.user.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.domain.aggregate.account.repository.AccountRepository;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.buyer.repository.BuyerRepository;
 import com.xingyun.training.user.domain.aggregate.seller.repository.SellerRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -32,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * <p> @description W1 用户服务 HTTP 和 H2 集成测试。
  *
  * @author : 李松岩
- * @date : 2026-12-10
+ * @date : 2026-12-24
  **/
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class W1UserIntegrationTest {
@@ -51,6 +54,8 @@ class W1UserIntegrationTest {
     private BuyerRepository buyers;
     @Autowired
     private SellerRepository sellers;
+    @Autowired
+    private TokenAbilityProvider tokenAbilityProvider;
 
     @BeforeEach
     void configureHttpClient() {
@@ -113,6 +118,88 @@ class W1UserIntegrationTest {
                 Map.of("account", "w1_account_write", "password", "new-password")), 403, 1003);
         success(request(HttpMethod.PUT, accountPath + "/status", newToken, Map.of("status", 1)));
         assertEquals(buyer.path("accountId"), login("w1_account_write", "new-password").path("accountId"));
+    }
+
+    @Test
+    void createAccountCreatesBuyerProfileAndLoginSignsBuyerId() throws Exception {
+        // Arrange
+        success(registerSeller("w1_create_buyer_caller", "13910000011", "CallerShop"));
+        String token = login("w1_create_buyer_caller", PASSWORD).path("token").asText();
+        String account = "w1_create_buyer";
+        Map<String, String> body = Map.of("account", account, "password", PASSWORD, "name", "新买家",
+                "phone", "13910000012", "role", "BUYER");
+
+        // Act
+        JsonNode created = success(request(HttpMethod.POST, "/api/accounts/create", token, body));
+        long accountId = created.path("accountId").asLong();
+        long buyerId = buyers.findByAccountId(accountId).orElseThrow().getId();
+        JsonNode login = login(account, PASSWORD);
+        UserContext claims = tokenAbilityProvider.getDefault().parse(login.path("token").asText());
+
+        // Assert
+        assertNotEquals(accountId, buyerId);
+        assertEquals("BUYER", created.path("role").asText());
+        assertEquals(UserStatusEnum.ENABLED.getCode(), created.path("status").asInt());
+        assertTrue(sellers.findByAccountId(accountId).isEmpty());
+        assertEquals(accountId, login.path("accountId").asLong());
+        assertEquals(buyerId, login.path("userId").asLong());
+        assertEquals(new UserContext(accountId, buyerId, "BUYER", "新买家"), claims);
+    }
+
+    @Test
+    void createAccountCreatesSellerProfileAndLoginSignsSellerId() throws Exception {
+        // Arrange
+        registerBuyer("w1_create_seller_caller", "13910000013");
+        String token = login("w1_create_seller_caller", PASSWORD).path("token").asText();
+        String account = "w1_create_seller";
+        Map<String, String> body = Map.of("account", account, "password", PASSWORD, "name", "新卖家",
+                "phone", "13910000014", "role", "SELLER", "shopName", "NewSellerShop");
+
+        // Act
+        JsonNode created = success(request(HttpMethod.POST, "/api/accounts/create", token, body));
+        long accountId = created.path("accountId").asLong();
+        JsonNode login = login(account, PASSWORD);
+        String sellerToken = login.path("token").asText();
+        UserContext claims = tokenAbilityProvider.getDefault().parse(sellerToken);
+        JsonNode seller = success(request(HttpMethod.GET, "/api/sellers/account/" + accountId,
+                sellerToken, null));
+
+        // Assert
+        long sellerId = seller.path("sellerId").asLong();
+        assertNotEquals(accountId, sellerId);
+        assertEquals("SELLER", created.path("role").asText());
+        assertTrue(buyers.findByAccountId(accountId).isEmpty());
+        assertEquals("NewSellerShop", seller.path("shopName").asText());
+        assertEquals(accountId, seller.path("accountId").asLong());
+        assertEquals(accountId, login.path("accountId").asLong());
+        assertEquals(sellerId, login.path("userId").asLong());
+        assertEquals(new UserContext(accountId, sellerId, "SELLER", "新卖家"), claims);
+    }
+
+    @Test
+    void createSellerAccountValidatesShopNameAndRollsBackOnProfileFailure() throws Exception {
+        // Arrange
+        registerBuyer("w1_create_rollback_caller", "13910000015");
+        String token = login("w1_create_rollback_caller", PASSWORD).path("token").asText();
+        String account = "w1_create_rollback";
+        String phone = "13910000016";
+
+        // Act
+        ResponseEntity<String> missingShop = request(HttpMethod.POST, "/api/accounts/create", token,
+                Map.of("account", account, "password", PASSWORD, "name", account, "phone", phone, "role", "SELLER"));
+        ResponseEntity<String> failed = request(HttpMethod.POST, "/api/accounts/create", token,
+                Map.of("account", account, "password", PASSWORD, "name", account, "phone", phone, "role", "SELLER",
+                        "shopName", "x".repeat(129)));
+
+        // Assert
+        expectError(missingShop, 400, UserServiceErrorCode.PARAM_ERROR.getCode());
+        expectError(failed, 500, UserServiceErrorCode.INTERNAL_ERROR.getCode());
+        assertTrue(accounts.findByAccount(account).isEmpty());
+        JsonNode retried = success(request(HttpMethod.POST, "/api/accounts/create", token,
+                Map.of("account", account, "password", PASSWORD, "name", account, "phone", phone, "role", "SELLER",
+                        "shopName", "CreatedAfterRetry")));
+        assertEquals("CreatedAfterRetry", sellers.findByAccountId(retried.path("accountId").asLong())
+                .orElseThrow().getSellerInfo().getShopName());
     }
 
     @Test

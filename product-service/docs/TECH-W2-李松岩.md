@@ -371,7 +371,7 @@ sequenceDiagram
     participant H as ProductController
     participant F as ProductFacadeImpl
     participant A as ProductCmdFacadeImpl
-    participant U as UserAbility/UserProxy(Feign)
+    participant U as UserAbility/UserProxy/SellerFacade
     participant UserSvc as user-service(8081)
     participant K as CategoryDomainFacade
     participant T as AttributeTemplateDomainFacade
@@ -389,7 +389,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -516,7 +516,7 @@ sequenceDiagram
     participant H as ProductController
     participant F as ProductFacadeImpl
     participant A as Product<br/>CmdFacadeImpl
-    participant U as UserAbility/UserProxy(Feign)
+    participant U as UserAbility/UserProxy/SellerFacade
     participant UserSvc as user-service(8081)
     participant D as Product<br/>DomainFacade
     participant R as ProductRepository
@@ -534,7 +534,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -584,7 +584,7 @@ sequenceDiagram
     participant H as ProductController
     participant F as ProductFacadeImpl
     participant A as Product<br/>CmdFacadeImpl
-    participant U as UserAbility/UserProxy(Feign)
+    participant U as UserAbility/UserProxy/SellerFacade
     participant UserSvc as user-service(8081)
     participant D as Product<br/>DomainFacade
     participant R as ProductRepository
@@ -599,7 +599,7 @@ sequenceDiagram
     end
     A->>U: isSellerEnabled(accountId)
     Note over U,UserSvc: 本地写事务外，Nacos 服务发现，RequestInterceptor 透传 Token
-    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>UserProxy.findSellerByAccountId
+    U->>UserSvc: GET /api/sellers/account/{accountId}<br/>SellerFacade.detailByAccountId
     UserSvc-->>U: 卖家详情或 404/鉴权错误
     U->>U: 核对卖家存在、accountId 归属及启用状态
     alt 卖家不存在、归属不符或已禁用
@@ -783,9 +783,9 @@ sequenceDiagram
 
 ### 8.3 卖家身份与跨服务调用
 
-发布、上架和下架前都从 `UserContextHolder` 读取账号和角色，非卖家拒绝操作。应用编排通过 `UserAbilityProvider` 获取领域层定义的 `UserAbility`，调用 `isSellerEnabled(accountId)` 检查卖家。`UserAbilityImpl` 调用 `UserProxy` Feign 接口，按账号查询用户服务中的卖家资料，并核对返回的 `accountId` 与登录账号一致且卖家状态为启用，不额外校验账号本身的启用状态。Feign 使用 Nacos 发现 `user-service`，由该客户端的 `RequestInterceptor` 透传当前请求的 Authorization。
+发布、上架和下架前都从 `UserContextHolder` 读取账号和角色，非卖家拒绝操作。应用编排通过 `UserAbilityProvider` 获取领域层定义的 `UserAbility`，调用 `isSellerEnabled(accountId)` 检查卖家。`UserAbilityImpl` 调用 `UserProxy` 查询卖家。代理复用 `user-service-client` 提供的 `SellerFacade.detailByAccountId` 发起 Feign 请求，解包响应并转为 `SellerInfo`。`UserAbilityImpl` 核对返回的 `accountId` 与登录账号一致且卖家状态为启用，不额外校验账号本身的启用状态。Feign 使用 Nacos 发现 `user-service`，由该客户端的 `RequestInterceptor` 透传当前请求的 Authorization。
 
-**账号映射**　商品服务通过 [UserProxy.findSellerByAccountId](../product-service-infrastructure-port/src/main/java/com/xingyun/training/product/infrastructure/port/rpc/user/UserProxy.java) 调用用户服务的按账号查询卖家接口，路径与响应类型复用用户服务契约，由用户服务按 `seller.account_id` 查找资料。`accountId` 与独立自增的 `seller.id` 是不同字段，调用方校验返回的 `accountId` 与登录账号一致，并核对卖家启用状态。
+**账号映射**　商品服务通过 [UserProxy.querySellerByAccountId](../product-service-infrastructure-port/src/main/java/com/xingyun/training/product/infrastructure/port/rpc/user/UserProxy.java) 调用 `SellerFacade.detailByAccountId`，由用户服务按 `seller.account_id` 查找资料。`accountId` 与独立自增的 `seller.id` 是不同字段，调用方校验返回的 `accountId` 与登录账号一致，并核对卖家启用状态。
 
 卖家缺失、归属不符或已禁用时拒绝当前商品操作并返回 403。凭证失效返回 401。远程超时或无可用实例时终止当前操作并记录调用失败，按现有系统异常路径处理。日志避免记录完整 Token。
 

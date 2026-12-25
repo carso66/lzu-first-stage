@@ -57,7 +57,8 @@ class ProductServiceApplicationTests {
                 "PUT /api/products/{id}/on",
                 "PUT /api/products/{id}/off",
                 "GET /internal/skus/{skuId}",
-                "POST /internal/skus/{skuId}/deduct");
+                "POST /internal/skus/{skuId}/deduct",
+                "POST /internal/skus/{skuId}/restore");
 
         // Act
         Set<String> actual = new HashSet<>();

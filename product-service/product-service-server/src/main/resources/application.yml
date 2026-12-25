@@ -16,6 +16,12 @@ spring:
       mode: always
       schema-locations: classpath:schema.sql
   cloud:
+    openfeign:
+      client:
+        config:
+          sellerFacade:
+            request-interceptors:
+              - com.xingyun.training.product.infrastructure.port.config.UserAuthorizationInterceptor
     nacos:
       discovery:
         enabled: false

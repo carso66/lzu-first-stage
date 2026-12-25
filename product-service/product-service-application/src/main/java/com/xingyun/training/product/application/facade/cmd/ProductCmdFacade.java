@@ -2,6 +2,7 @@ package com.xingyun.training.product.application.facade.cmd;
 
 import com.xingyun.training.product.client.domain.request.product.ProductCreateRequest;
 import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
+import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
 import com.xingyun.training.product.client.domain.response.product.ProductResponse;
 
 /**
@@ -23,4 +24,7 @@ public interface ProductCmdFacade {
 
     /** 扣减规格库存。 */
     boolean deductStock(Long skuId, StockDeductRequest request);
+
+    /** 回补单个 SKU 的库存。 */
+    boolean restoreStock(Long skuId, StockRestoreRequest request);
 }

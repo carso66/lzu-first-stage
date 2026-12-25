@@ -1,24 +1,56 @@
 package com.xingyun.training.product.infrastructure.port.rpc.user;
 
-import com.xingyun.training.product.infrastructure.port.config.UserFeignConfiguration;
+import com.xingyun.training.product.common.exception.BizException;
+import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.domain.aggregate.product.valueobject.SellerInfo;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
-import com.xingyun.training.user.common.domain.constants.UserApiConstants;
+import com.xingyun.training.user.client.facade.SellerFacade;
 import com.xingyun.training.user.common.domain.response.ApiResponse;
-import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
+import com.xingyun.training.user.common.exception.UserServiceErrorCode;
+import feign.FeignException;
+import org.springframework.stereotype.Component;
 
 /**
- * <p> @description 用户服务 Feign 客户端，声明商品域所需的卖家查询契约。
+ * <p> @description 调用用户服务的卖家查询契约，将响应和错误转换为商品服务内部类型。
  *
  * @author : 李松岩
- * @date : 2026-12-16
+ * @date : 2026-12-21
  **/
-@FeignClient(name = "user-service", contextId = "userProxy", url = "${app.user-service.url:}",
-        configuration = UserFeignConfiguration.class)
-public interface UserProxy {
+@Component
+public class UserProxy {
 
-    /** 按账号 ID 查询关联卖家，路径与响应类型复用用户服务契约。 */
-    @GetMapping(UserApiConstants.SELLER_BY_ACCOUNT_ID)
-    ApiResponse<SellerResponse> findSellerByAccountId(@PathVariable("accountId") Long accountId);
+    /** 用户服务 client 模块提供的卖家接口。 */
+    private final SellerFacade sellerFacade;
+
+    /** 注入卖家 Feign 客户端。 */
+    public UserProxy(SellerFacade sellerFacade) {
+        this.sellerFacade = sellerFacade;
+    }
+
+    /** 按账号查询卖家快照，卖家不存在时返回空。 */
+    public SellerInfo querySellerByAccountId(Long accountId) {
+        ApiResponse<SellerResponse> response;
+        try {
+            response = sellerFacade.detailByAccountId(accountId);
+        } catch (FeignException.NotFound exception) {
+            return null;
+        } catch (FeignException.Unauthorized exception) {
+            throw new BizException(ProductServiceErrorCode.UNAUTHORIZED);
+        } catch (FeignException.Forbidden exception) {
+            throw new BizException(ProductServiceErrorCode.FORBIDDEN);
+        }
+        if (response == null) {
+            throw new BizException(ProductServiceErrorCode.INTERNAL_ERROR);
+        }
+        if (response.getCode() == UserServiceErrorCode.UNAUTHORIZED.getCode()) {
+            throw new BizException(ProductServiceErrorCode.UNAUTHORIZED);
+        }
+        if (response.getCode() == UserServiceErrorCode.FORBIDDEN.getCode()) {
+            throw new BizException(ProductServiceErrorCode.FORBIDDEN);
+        }
+        if (response.getCode() != UserServiceErrorCode.SUCCESS.getCode()) {
+            throw new BizException(ProductServiceErrorCode.INTERNAL_ERROR);
+        }
+        return UserRpcConverter.INSTANCE.toSellerInfo(response.getData());
+    }
 }

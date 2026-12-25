@@ -7,8 +7,8 @@ import lombok.Data;
 /**
  * <p> @description 创建账号请求 VO。
  *
- * @author : 训练项目组
- * @date : 2026-11-29
+ * @author : 李松岩
+ * @date : 2026-12-24
  **/
 @Schema(description = "创建账号请求")
 @Data
@@ -36,4 +36,8 @@ public class CreateAccountRequestVO {
     @Schema(description = "角色（BUYER / SELLER）", example = "BUYER")
     @NotBlank(message = "角色不能为空")
     private String role;
+
+    /** 卖家店铺名称，创建卖家账号时必填。 */
+    @Schema(description = "店铺名称（角色为 SELLER 时必填）", example = "兰州优选旗舰店")
+    private String shopName;
 }

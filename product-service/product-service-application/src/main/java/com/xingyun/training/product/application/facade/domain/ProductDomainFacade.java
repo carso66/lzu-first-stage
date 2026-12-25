@@ -30,4 +30,7 @@ public interface ProductDomainFacade {
 
     /** 扣减指定规格库存，余量不足或不可售时抛出业务异常。 */
     void deductStock(Long skuId, int quantity);
+
+    /** 校验回补数量并原子增加库存，处理规格缺失或写入失败。 */
+    void restoreStock(Long skuId, int quantity);
 }

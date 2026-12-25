@@ -2,6 +2,7 @@ package com.xingyun.training.product.client.facade;
 
 import com.xingyun.training.product.client.domain.request.product.ProductCreateRequest;
 import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
+import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
 import com.xingyun.training.product.client.domain.response.product.ProductResponse;
 import com.xingyun.training.product.client.domain.response.product.SkuResponse;
 import com.xingyun.training.product.common.domain.constants.PageConstants;
@@ -59,4 +60,10 @@ public interface ProductFacade {
     ApiResponse<Boolean> deductStock(
             @PathVariable("skuId") Long skuId,
             @RequestBody StockDeductRequest request);
+
+    /** 回补单个 SKU 的库存。 */
+    @PostMapping(ProductApiConstants.SKU_RESTORE)
+    ApiResponse<Boolean> restoreStock(
+            @PathVariable("skuId") Long skuId,
+            @RequestBody StockRestoreRequest request);
 }

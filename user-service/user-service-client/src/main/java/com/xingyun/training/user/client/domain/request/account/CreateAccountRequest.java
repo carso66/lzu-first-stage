@@ -6,8 +6,8 @@ import lombok.Data;
 /**
  * <p> @description 创建账号请求。
  *
- * @author : 训练项目组
- * @date : 2026-11-29
+ * @author : 李松岩
+ * @date : 2026-12-24
  **/
 @Data
 public class CreateAccountRequest {
@@ -29,4 +29,7 @@ public class CreateAccountRequest {
     /** 角色：BUYER / SELLER */
     @NotBlank(message = "角色不能为空")
     private String role;
+
+    /** 卖家店铺名称，创建卖家账号时必填。 */
+    private String shopName;
 }

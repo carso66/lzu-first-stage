@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: pay-service
+  profiles:
+    default: local
   datasource:
     url: jdbc:h2:mem:mall_trade;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
     driver-class-name: org.h2.Driver
@@ -14,14 +16,28 @@ spring:
       mode: always
       schema-locations: classpath:schema.sql
   cloud:
+    loadbalancer:
+      retry:
+        enabled: false
+    openfeign:
+      client:
+        config:
+          buyerFacade:
+            url: ${USER_SERVICE_URL:}
+          accountFacade:
+            url: ${USER_SERVICE_URL:}
+          productFacade:
+            url: ${PRODUCT_SERVICE_URL:}
     nacos:
       discovery:
         enabled: false
 
 app:
   jwt:
-    secret: training-user-service-secret-key-32bytes!!
+    secret: ${LOCAL_JWT_SECRET:training-user-service-secret-key-32bytes!!}
     expire-minutes: 120
+  payment:
+    mock-callback-enabled: ${PAYMENT_MOCK_CALLBACK_ENABLED:false}
 
 springdoc:
   swagger-ui:

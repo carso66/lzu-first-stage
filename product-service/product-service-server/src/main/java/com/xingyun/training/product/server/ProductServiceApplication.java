@@ -1,6 +1,6 @@
 package com.xingyun.training.product.server;
 
-import com.xingyun.training.product.infrastructure.port.rpc.user.UserProxy;
+import com.xingyun.training.user.client.facade.SellerFacade;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
@@ -14,7 +14,7 @@ import org.springframework.cloud.openfeign.EnableFeignClients;
  **/
 @SpringBootApplication(scanBasePackages = "com.xingyun.training.product")
 @EnableDiscoveryClient
-@EnableFeignClients(clients = UserProxy.class)
+@EnableFeignClients(clients = SellerFacade.class)
 public class ProductServiceApplication {
     public static void main(String[] args) {
         SpringApplication.run(ProductServiceApplication.class, args);

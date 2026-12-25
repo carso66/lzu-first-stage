@@ -40,8 +40,8 @@ import java.util.List;
 /**
  * <p> @description 账号 HTTP 控制器：只处理 VO <-> Request/Response 转换和调用 Facade。
  *
- * @author : 训练项目组
- * @date : 2026-11-29
+ * @author : 李松岩
+ * @date : 2026-12-24
  **/
 @Tag(name = "账号接口", description = "账号创建、登录、详情、分页、启停、改密及短信验证码")
 @RestController
@@ -50,12 +50,14 @@ public class AccountController {
 
     private final AccountFacade accountFacade;
 
+    /** 注入账号对外门面。 */
     public AccountController(AccountFacade accountFacade) {
         this.accountFacade = accountFacade;
     }
 
-    /** 创建账号。 */
-    @Operation(summary = "创建账号", description = "需携带 Bearer Token 创建指定角色的账号；重复账号或手机号返回 409")
+    /** 创建账号和对应的角色档案。 */
+    @Operation(summary = "创建账号",
+            description = "需携带 Bearer Token，同时创建账号与角色档案。角色为 SELLER 时必须提供店铺名称。")
     @PostMapping(UserApiConstants.PATH_CREATE)
     public ApiResponse<AccountResponseVO> create(@Valid @RequestBody CreateAccountRequestVO vo) {
         ApiResponse<AccountResponse> response = accountFacade.create(AccountRequestConverter.INSTANCE.toRequest(vo));

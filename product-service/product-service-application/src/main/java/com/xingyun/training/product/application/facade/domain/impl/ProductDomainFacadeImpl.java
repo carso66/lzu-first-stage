@@ -91,4 +91,17 @@ public class ProductDomainFacadeImpl implements ProductDomainFacade {
             throw new BizException(ProductServiceErrorCode.STOCK_NOT_ENOUGH);
         }
     }
+
+    /** 原子回补库存，按规格是否存在区分未找到与写入失败。 */
+    @Override
+    public void restoreStock(Long skuId, int quantity) {
+        ProductDomainService.validateStockQuantity(quantity);
+        if (skuId == null) {
+            throw new BizException(ProductServiceErrorCode.SKU_NOT_FOUND);
+        }
+        if (!productRepository.restoreStock(skuId, quantity)) {
+            getSku(skuId);
+            throw new BizException(ProductServiceErrorCode.INTERNAL_ERROR);
+        }
+    }
 }
