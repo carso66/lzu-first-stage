@@ -28,7 +28,7 @@ public class SkuDomainFacadeImpl implements SkuDomainFacade {
 
     @Override
     public Sku getById(Long id) {
-        return skuRepository.findById(id)
+        return skuRepository.findByIdWithProductName(id)
                 .orElseThrow(() -> new BizException(ProductServiceErrorCode.SKU_NOT_FOUND));
     }
 

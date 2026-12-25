@@ -15,6 +15,9 @@ import java.util.Optional;
 public interface SkuRepository {
     Optional<Sku> findById(Long id);
 
+    /** 按 id 查询 SKU，并回填所属商品名；仅读接口使用，不影响扣减路径。 */
+    Optional<Sku> findByIdWithProductName(Long id);
+
     List<Sku> listByProductId(Long productId);
 
     List<Sku> listByProductIds(List<Long> productIds);

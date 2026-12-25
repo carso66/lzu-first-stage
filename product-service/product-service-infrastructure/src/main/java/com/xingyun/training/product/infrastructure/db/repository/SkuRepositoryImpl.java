@@ -8,8 +8,10 @@ import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.domain.aggregate.product.entity.SkuDeductRecord;
 import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
 import com.xingyun.training.product.infrastructure.db.converter.SkuPOConverter;
+import com.xingyun.training.product.infrastructure.db.entity.ProductPO;
 import com.xingyun.training.product.infrastructure.db.entity.SkuDeductRecordPO;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
+import com.xingyun.training.product.infrastructure.db.mapper.ProductMapper;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuDeductRecordMapper;
 import com.xingyun.training.product.infrastructure.db.mapper.SkuMapper;
 import org.springframework.stereotype.Repository;
@@ -28,15 +30,34 @@ public class SkuRepositoryImpl implements SkuRepository {
 
     private final SkuMapper skuMapper;
     private final SkuDeductRecordMapper skuDeductRecordMapper;
+    private final ProductMapper productMapper;
 
-    public SkuRepositoryImpl(SkuMapper skuMapper, SkuDeductRecordMapper skuDeductRecordMapper) {
+    public SkuRepositoryImpl(SkuMapper skuMapper, SkuDeductRecordMapper skuDeductRecordMapper,
+                             ProductMapper productMapper) {
         this.skuMapper = skuMapper;
         this.skuDeductRecordMapper = skuDeductRecordMapper;
+        this.productMapper = productMapper;
     }
 
     @Override
     public Optional<Sku> findById(Long id) {
         return Optional.ofNullable(skuMapper.selectById(id)).map(SkuPOConverter.INSTANCE::toDomain);
+    }
+
+    @Override
+    public Optional<Sku> findByIdWithProductName(Long id) {
+        SkuPO po = skuMapper.selectById(id);
+        if (po == null) {
+            return Optional.empty();
+        }
+        Sku sku = SkuPOConverter.INSTANCE.toDomain(po);
+        if (sku.getProductId() != null) {
+            ProductPO product = productMapper.selectById(sku.getProductId());
+            if (product != null) {
+                sku.setProductName(product.getName());
+            }
+        }
+        return Optional.of(sku);
     }
 
     @Override
