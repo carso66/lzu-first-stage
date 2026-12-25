@@ -60,4 +60,10 @@ public class BuyerFacadeImpl implements BuyerFacade {
         buyerCmdFacade.updateStatus(buyerId, request.getStatus());
         return ResponseUtil.success();
     }
+
+    /** 查询当前有效买家；空身份等规则交给 Query 层处理。 */
+    @Override
+    public ApiResponse<BuyerResponse> current() {
+        return ResponseUtil.success(buyerQueryFacade.current());
+    }
 }

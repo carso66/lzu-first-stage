@@ -84,6 +84,8 @@ public final class UserApiConstants {
     public static final String SELLER_STATUS = SELLER_BASE + "/{sellerId}/status";
     /** 当前有效卖家身份，HTTP 入口纳入内部业务接口的 Token 鉴权。 */
     public static final String SELLER_CURRENT = "/internal/sellers/current";
+    /** 当前有效买家身份，供支付域获取下单买家信息；同样校验登录 Token。 */
+    public static final String BUYER_CURRENT = "/internal/buyers/current";
 
     private UserApiConstants() {
     }

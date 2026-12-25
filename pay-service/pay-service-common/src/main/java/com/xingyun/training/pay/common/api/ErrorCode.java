@@ -14,6 +14,8 @@ public enum ErrorCode {
     NOT_FOUND(404, "资源不存在"),
     CONFLICT(409, "资源冲突"),
     INTERNAL_ERROR(500, "系统异常"),
+    /** 用户/商品服务不可达、超时、协议异常等依赖失败（D07-A 已确认新增 503）。 */
+    DEPENDENCY_UNAVAILABLE(503, "依赖服务暂不可用"),
     ORDER_NOT_FOUND(5001, "订单不存在"),
     PAYMENT_NOT_FOUND(5101, "支付单不存在"),
     STOCK_NOT_ENOUGH(5102, "库存不足"),
