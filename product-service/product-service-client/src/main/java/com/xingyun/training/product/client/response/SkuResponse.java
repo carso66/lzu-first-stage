@@ -24,4 +24,6 @@ public class SkuResponse {
     private Integer stock;
     @Schema(description = "状态（1 启用 / 0 禁用）", example = "1")
     private Integer status;
+    @Schema(description = "商品名", example = "iPhone 15")
+    private String productName;
 }

@@ -1,5 +1,6 @@
 package com.xingyun.training.product.infrastructure.port.ability.user;
 
+import com.xingyun.training.product.application.security.SellerRoleGuard;
 import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
@@ -29,6 +30,7 @@ public class UserAbilityImpl implements UserAbility {
 
     @Override
     public void verifySellerEnabled() {
+        SellerRoleGuard.assertSeller();
         Long sellerId = UserContext.get().getUserId();
         ApiResponse<SellerResponse> response;
         try {

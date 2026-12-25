@@ -1,5 +1,6 @@
 package com.xingyun.training.user.application.facade.query.impl;
 
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.AccountConverter;
 import com.xingyun.training.user.application.converter.BuyerConverter;
 import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
@@ -12,10 +13,12 @@ import com.xingyun.training.user.common.exception.UserServiceErrorCode;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * <p> @description 读操作门面。
@@ -32,10 +35,18 @@ public class BuyerQueryFacadeImpl implements BuyerQueryFacade {
         this.buyerDomainFacade = buyerDomainFacade;
     }
 
-    /** 按买家 id 查询详情。 */
+    /** 按买家 id 查询详情：仅本人可查看。 */
     @Override
     public BuyerResponse detail(Long buyerId) {
-        return BuyerConverter.INSTANCE.toResponse(buyerDomainFacade.getById(buyerId));
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Buyer buyer = buyerDomainFacade.getById(buyerId);
+        if (!Objects.equals(current.getAccountId(), buyer.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        return BuyerConverter.INSTANCE.toResponse(buyer);
     }
 
     /** 分页查询。 */

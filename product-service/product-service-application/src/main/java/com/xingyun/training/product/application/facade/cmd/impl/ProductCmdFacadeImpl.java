@@ -5,6 +5,7 @@ import com.xingyun.training.product.application.facade.cmd.ProductCmdFacade;
 import com.xingyun.training.product.application.facade.domain.AttributeTemplateDomainFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
+import com.xingyun.training.product.application.security.SellerRoleGuard;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
 import com.xingyun.training.product.client.response.ProductResponse;
@@ -69,6 +70,7 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
 
     @Override
     public void onShelf(Long id) {
+        SellerRoleGuard.assertSeller();
         Product product = productDomainFacade.getById(id);
         Category category = categoryDomainFacade.getById(product.getCategoryId());
         List<AttributeTemplate> templates = attributeTemplateDomainFacade.listByCategoryId(product.getCategoryId());
@@ -78,6 +80,7 @@ public class ProductCmdFacadeImpl implements ProductCmdFacade {
 
     @Override
     public void offShelf(Long id) {
+        SellerRoleGuard.assertSeller();
         productDomainFacade.updateStatus(id, ProductStatus.OFF);
     }
 

@@ -3,6 +3,7 @@ package com.xingyun.training.product.application.facade.cmd.impl;
 import com.xingyun.training.product.application.converter.CategoryConverter;
 import com.xingyun.training.product.application.facade.cmd.CategoryCmdFacade;
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
+import com.xingyun.training.product.application.security.SellerRoleGuard;
 import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.response.CategoryResponse;
@@ -30,6 +31,7 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
 
     @Override
     public CategoryResponse create(CategoryCreateRequest request) {
+        SellerRoleGuard.assertSeller();
         Category category = new Category();
         category.setParentId(request.getParentId());
         category.setName(request.getName() == null ? null : request.getName().trim());
@@ -40,6 +42,7 @@ public class CategoryCmdFacadeImpl implements CategoryCmdFacade {
 
     @Override
     public CategoryResponse update(Long id, CategoryUpdateRequest request) {
+        SellerRoleGuard.assertSeller();
         Category existing = categoryDomainFacade.getById(id);
 
         // null = 保留现有字段（局部更新语义）

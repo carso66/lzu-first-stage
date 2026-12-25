@@ -1,4 +1,5 @@
 package com.xingyun.training.user.application.facade.query.impl;
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.SellerConverter;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.common.domain.constants.PageConstants;
@@ -6,10 +7,14 @@ import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.application.facade.query.SellerQueryFacade;
 import com.xingyun.training.user.client.domain.response.seller.SellerResponse;
 import com.xingyun.training.user.common.domain.dto.PageResult;
+import com.xingyun.training.user.common.exception.BizException;
+import com.xingyun.training.user.common.exception.UserServiceErrorCode;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * <p> @description 读操作门面。
@@ -25,11 +30,18 @@ public class SellerQueryFacadeImpl implements SellerQueryFacade {
         this.sellerDomainFacade = sellerDomainFacade;
     }
 
-    /** 查询详情。 */
+    /** 查询详情：仅本人可查看。 */
     @Override
     public SellerResponse detail(Long sellerId) {
-        // TODO 第一周作业：参考 BuyerQueryFacadeImpl.detail
-        return SellerConverter.INSTANCE.toResponse(sellerDomainFacade.getById(sellerId));
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Seller seller = sellerDomainFacade.getById(sellerId);
+        if (!Objects.equals(current.getAccountId(), seller.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        return SellerConverter.INSTANCE.toResponse(seller);
     }
 
     /** 分页查询。 */

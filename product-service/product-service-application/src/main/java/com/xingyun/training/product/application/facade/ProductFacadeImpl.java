@@ -14,6 +14,7 @@ import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
+import com.xingyun.training.product.client.request.StockRestoreRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.client.response.ProductResponse;
@@ -121,5 +122,10 @@ public class ProductFacadeImpl implements ProductFacade {
     @Override
     public ApiResponse<Boolean> deductStock(Long skuId, StockDeductRequest request) {
         return ApiResponse.success(skuCmdFacade.deductStock(skuId, request));
+    }
+
+    @Override
+    public ApiResponse<Boolean> restoreStock(Long skuId, StockRestoreRequest request) {
+        return ApiResponse.success(skuCmdFacade.restoreStock(skuId, request));
     }
 }

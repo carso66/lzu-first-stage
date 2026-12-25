@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS sku_deduct_record;
 DROP TABLE IF EXISTS sku;
 DROP TABLE IF EXISTS product;
 DROP TABLE IF EXISTS attribute_template;
@@ -56,3 +57,16 @@ CREATE TABLE sku (
 );
 CREATE INDEX idx_sku_product ON sku(product_id);
 CREATE UNIQUE INDEX uk_sku_product_spec ON sku(product_id, spec);
+
+CREATE TABLE sku_deduct_record (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    deduct_request_id VARCHAR(128) NOT NULL,
+    sku_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    buyer_id BIGINT,
+    account_id BIGINT,
+    status VARCHAR(16) NOT NULL,
+    created_at BIGINT,
+    updated_at BIGINT
+);
+CREATE UNIQUE INDEX uk_deduct_request_id ON sku_deduct_record(deduct_request_id);

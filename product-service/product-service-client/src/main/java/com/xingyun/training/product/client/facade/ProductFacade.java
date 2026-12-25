@@ -5,6 +5,7 @@ import com.xingyun.training.product.client.request.CategoryCreateRequest;
 import com.xingyun.training.product.client.request.CategoryUpdateRequest;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.StockDeductRequest;
+import com.xingyun.training.product.client.request.StockRestoreRequest;
 import com.xingyun.training.product.client.response.AttributeTemplateResponse;
 import com.xingyun.training.product.client.response.CategoryResponse;
 import com.xingyun.training.product.client.response.ProductResponse;
@@ -73,4 +74,8 @@ public interface ProductFacade {
     @PostMapping("/internal/skus/{skuId}/deduct")
     ApiResponse<Boolean> deductStock(@PathVariable("skuId") Long skuId,
                                      @RequestBody StockDeductRequest request);
+
+    @PostMapping("/internal/skus/{skuId}/restore")
+    ApiResponse<Boolean> restoreStock(@PathVariable("skuId") Long skuId,
+                                      @RequestBody StockRestoreRequest request);
 }

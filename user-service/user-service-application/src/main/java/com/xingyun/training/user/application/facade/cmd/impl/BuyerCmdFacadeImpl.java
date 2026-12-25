@@ -1,5 +1,6 @@
 package com.xingyun.training.user.application.facade.cmd.impl;
 
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.BuyerConverter;
 import com.xingyun.training.user.application.facade.cmd.BuyerCmdFacade;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
@@ -15,11 +16,13 @@ import com.xingyun.training.user.domain.aggregate.account.entity.AccountInfo;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import com.xingyun.training.user.domain.service.BuyerDomainService;
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Objects;
 
 /**
  * <p> @description 买家写操作门面：注册、修改、启停。
@@ -51,6 +54,9 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
         if (accountDomainFacade.getByAccount(request.getAccount()) != null) {
             throw new BizException(UserServiceErrorCode.ACCOUNT_EXISTS);
         }
+        if (accountDomainFacade.getByPhone(request.getPhone()) != null) {
+            throw new BizException(UserServiceErrorCode.PHONE_EXISTS);
+        }
 
         Account account = new Account();
         AccountInfo info = account.getAccountInfo();
@@ -67,17 +73,45 @@ public class BuyerCmdFacadeImpl implements BuyerCmdFacade {
         return BuyerConverter.INSTANCE.toResponse(savedBuyer);
     }
 
-    /** 修改资料。 */
+    /** 修改资料：仅本人可修改；手机号全局唯一校验，并与关联账号同步。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public BuyerResponse update(Long buyerId, UpdateBuyerRequest request) {
-        buyerDomainFacade.update(buyerId, buyer -> BuyerDomainService.updateProfile(
-                buyer, request.getName(), request.getPhone(), request.getCooperationStatus()));
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Buyer buyer = buyerDomainFacade.getById(buyerId);
+        if (!Objects.equals(current.getAccountId(), buyer.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        String phone = request.getPhone();
+        if (phone != null && !phone.isBlank()) {
+            Account existing = accountDomainFacade.getByPhone(phone);
+            if (existing != null && !Objects.equals(existing.getAccountInfo().getAccountId(),
+                    buyer.getAccountInfo().getAccountId())) {
+                throw new BizException(UserServiceErrorCode.PHONE_EXISTS);
+            }
+        }
+        buyerDomainFacade.update(buyerId, b -> BuyerDomainService.updateProfile(
+                b, request.getName(), request.getPhone(), request.getCooperationStatus()));
+        if (phone != null && !phone.isBlank()) {
+            accountDomainFacade.updatePhone(buyer.getAccountInfo().getAccountId(), Phone.of(phone));
+        }
         return BuyerConverter.INSTANCE.toResponse(buyerDomainFacade.getById(buyerId));
     }
 
-    /** 修改状态。 */
+    /** 修改状态：仅本人可操作。 */
     @Override
     public void updateStatus(Long buyerId, Integer status) {
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Buyer buyer = buyerDomainFacade.getById(buyerId);
+        if (!Objects.equals(current.getAccountId(), buyer.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
         UserStatusEnum userStatus = UserStatusEnum.from(status);
         if (userStatus == null) {
             throw new BizException(UserServiceErrorCode.STATUS_INVALID);

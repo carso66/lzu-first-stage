@@ -2,6 +2,7 @@ package com.xingyun.training.product.application.controller;
 
 import com.xingyun.training.product.client.facade.ProductFacade;
 import com.xingyun.training.product.client.request.StockDeductRequest;
+import com.xingyun.training.product.client.request.StockRestoreRequest;
 import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.common.domain.constants.ProductApiConstants;
 import com.xingyun.training.product.common.domain.response.ApiResponse;
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
  * @author : 训练项目组
  * @date : 2026-12-18
  **/
-@Tag(name = "SKU 内部接口", description = "供交易侧调用的 SKU 规格查询与扣库存")
+@Tag(name = "SKU 内部接口", description = "供交易侧调用的 SKU 规格查询、扣库存与回补库存")
 @RestController
 @RequestMapping(ProductApiConstants.SKU_INTERNAL_BASE)
 public class SkuInternalController {
@@ -50,5 +51,15 @@ public class SkuInternalController {
             @PathVariable(ProductApiConstants.VAR_SKU_ID) Long skuId,
             @Valid @RequestBody StockDeductRequest request) {
         return productFacade.deductStock(skuId, request);
+    }
+
+    /** 回补库存（内部）。 */
+    @Operation(summary = "回补库存（内部）", description = "供交易侧补偿或卖家手动补库存；带 deductRequestId 时幂等，不带时仅卖家可调")
+    @PostMapping(ProductApiConstants.PATH_RESTORE)
+    public ApiResponse<Boolean> restoreStock(
+            @Parameter(description = "SKU ID", example = "1")
+            @PathVariable(ProductApiConstants.VAR_SKU_ID) Long skuId,
+            @Valid @RequestBody StockRestoreRequest request) {
+        return productFacade.restoreStock(skuId, request);
     }
 }

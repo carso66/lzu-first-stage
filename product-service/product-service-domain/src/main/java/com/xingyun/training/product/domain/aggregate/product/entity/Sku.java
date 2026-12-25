@@ -18,4 +18,6 @@ public class Sku extends BaseEntity {
     private Long price;
     private Integer stock;
     private Integer status;
+    /** 商品名（仅查询回填，不落 sku 表） */
+    private String productName;
 }

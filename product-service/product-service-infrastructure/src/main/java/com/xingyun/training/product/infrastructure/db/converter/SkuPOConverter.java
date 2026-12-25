@@ -4,6 +4,7 @@ import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.infrastructure.db.entity.SkuPO;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 import org.mapstruct.factory.Mappers;
 
 /**
@@ -19,5 +20,6 @@ public interface SkuPOConverter {
 
     SkuPO toPO(Sku sku);
 
+    @Mapping(target = "productName", ignore = true)
     Sku toDomain(SkuPO po);
 }

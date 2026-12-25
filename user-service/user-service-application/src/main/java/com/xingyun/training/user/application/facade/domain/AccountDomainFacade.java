@@ -3,6 +3,7 @@ package com.xingyun.training.user.application.facade.domain;
 import com.xingyun.training.user.common.domain.dto.PageResult;
 import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
 import com.xingyun.training.user.domain.ability.password.PasswordAbility;
 
 /**
@@ -27,6 +28,9 @@ public interface AccountDomainFacade {
 
     /** 修改账号启用状态。 */
     void updateStatus(Long id, UserStatusEnum status);
+
+    /** 只更新账号手机号（与买家/卖家档案手机号保持同步）。 */
+    void updatePhone(Long accountId, Phone phone);
 
     /** 校验原密码并修改为新密码。 */
     void changePassword(Long id, String oldPassword, String newPassword, PasswordAbility passwordAbility);

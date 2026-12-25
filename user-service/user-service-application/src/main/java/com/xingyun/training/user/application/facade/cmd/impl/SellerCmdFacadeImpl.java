@@ -1,6 +1,7 @@
 package com.xingyun.training.user.application.facade.cmd.impl;
 
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.converter.SellerConverter;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
@@ -17,10 +18,12 @@ import com.xingyun.training.user.domain.aggregate.account.entity.AccountInfo;
 import com.xingyun.training.user.domain.aggregate.account.root.Account;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Password;
 import com.xingyun.training.user.domain.aggregate.account.valueobject.Phone;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.seller.root.Seller;
 import com.xingyun.training.user.domain.service.SellerDomainService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Objects;
 
 /**
  * <p> @description 写操作门面。
@@ -75,22 +78,48 @@ public class SellerCmdFacadeImpl implements SellerCmdFacade {
         return SellerConverter.INSTANCE.toResponse(savedSeller);
     }
 
-    /** 修改资料。 */
+    /** 修改资料：仅本人可修改；手机号全局唯一校验，并与关联账号同步。 */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public SellerResponse update(Long sellerId, UpdateSellerRequest request) {
-        // TODO 第一周作业：调用 SellerDomainFacade.update
-        sellerDomainFacade.update(sellerId, seller -> SellerDomainService.updateProfile
-                (seller, request.getName(), request.getPhone(), request.getShopName()));
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Seller seller = sellerDomainFacade.getById(sellerId);
+        if (!Objects.equals(current.getAccountId(), seller.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
+        String phone = request.getPhone();
+        if (phone != null && !phone.isBlank()) {
+            Account existing = accountDomainFacade.getByPhone(phone);
+            if (existing != null && !Objects.equals(existing.getAccountInfo().getAccountId(),
+                    seller.getAccountInfo().getAccountId())) {
+                throw new BizException(UserServiceErrorCode.PHONE_EXISTS);
+            }
+        }
+        sellerDomainFacade.update(sellerId, s -> SellerDomainService.updateProfile
+                (s, request.getName(), request.getPhone(), request.getShopName()));
+        if (phone != null && !phone.isBlank()) {
+            accountDomainFacade.updatePhone(seller.getAccountInfo().getAccountId(), Phone.of(phone));
+        }
         return SellerConverter.INSTANCE.toResponse(sellerDomainFacade.getById(sellerId));
     }
 
-    /** 修改状态。 */
+    /** 修改状态：仅本人可操作。 */
     @Override
     public void updateStatus(Long sellerId, Integer status) {
-        // TODO 第一周作业：调用 SellerDomainFacade.updateStatus
+        UserContext current = UserContextHolder.get();
+        if (current == null) {
+            throw new BizException(UserServiceErrorCode.UNAUTHORIZED);
+        }
+        Seller seller = sellerDomainFacade.getById(sellerId);
+        if (!Objects.equals(current.getAccountId(), seller.getAccountInfo().getAccountId())) {
+            throw new BizException(UserServiceErrorCode.FORBIDDEN);
+        }
         UserStatusEnum userStatus = UserStatusEnum.from(status);
-        if (userStatus == null){
-        throw new BizException(UserServiceErrorCode.STATUS_INVALID);
+        if (userStatus == null) {
+            throw new BizException(UserServiceErrorCode.STATUS_INVALID);
         }
         sellerDomainFacade.updateStatus(sellerId, userStatus);
     }

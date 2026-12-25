@@ -1,5 +1,6 @@
 package com.xingyun.training.user.application.facade.query.impl;
 
+import com.xingyun.training.user.application.config.UserContextHolder;
 import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
 import com.xingyun.training.user.client.domain.response.buyer.BuyerResponse;
 import com.xingyun.training.user.common.domain.dto.PageResult;
@@ -7,7 +8,9 @@ import com.xingyun.training.user.common.enums.account.UserStatusEnum;
 import com.xingyun.training.user.common.enums.buyer.CooperationStatusEnum;
 import com.xingyun.training.user.common.exception.BizException;
 import com.xingyun.training.user.common.exception.UserServiceErrorCode;
+import com.xingyun.training.user.domain.aggregate.account.valueobject.UserContext;
 import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -40,9 +44,15 @@ class BuyerQueryFacadeImplTest {
         return buyer;
     }
 
+    @AfterEach
+    void tearDown() {
+        UserContextHolder.clear();
+    }
+
     @Test
     void detailShouldReturnMappedResponse() {
         // Arrange
+        UserContextHolder.set(new UserContext(2L, 2L, "BUYER", "张三"));
         when(buyerDomainFacade.getById(1L)).thenReturn(buyer());
 
         // Act
@@ -55,6 +65,33 @@ class BuyerQueryFacadeImplTest {
         assertEquals("138****0001", response.getPhone());
         assertEquals(UserStatusEnum.ENABLED.getCode(), response.getStatus());
         assertEquals(CooperationStatusEnum.IN_PROGRESS.getCode(), response.getCooperationStatus());
+        verify(buyerDomainFacade).getById(1L);
+    }
+
+    @Test
+    void detailShouldRejectWhenNotLoggedIn() {
+        // Arrange
+        UserContextHolder.clear();
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.detail(1L));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.UNAUTHORIZED.getCode(), ex.getCode());
+        verifyNoInteractions(buyerDomainFacade);
+    }
+
+    @Test
+    void detailShouldRejectWhenOperatingOthersBuyer() {
+        // Arrange
+        UserContextHolder.set(new UserContext(3L, 3L, "BUYER", "王五"));
+        when(buyerDomainFacade.getById(1L)).thenReturn(buyer());
+
+        // Act
+        BizException ex = assertThrows(BizException.class, () -> facade.detail(1L));
+
+        // Assert
+        assertEquals(UserServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
         verify(buyerDomainFacade).getById(1L);
     }
 

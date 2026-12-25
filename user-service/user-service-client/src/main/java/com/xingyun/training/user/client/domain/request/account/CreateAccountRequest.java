@@ -1,6 +1,8 @@
 package com.xingyun.training.user.client.domain.request.account;
 
+import com.xingyun.training.user.common.domain.constants.PhoneConstants;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 /**
@@ -24,6 +26,8 @@ public class CreateAccountRequest {
     private String name;
 
     /** 手机号 */
+    @NotBlank(message = "手机号不能为空")
+    @Pattern(regexp = PhoneConstants.PHONE_PATTERN, message = "手机号格式错误")
     private String phone;
 
     /** 角色：BUYER / SELLER */

@@ -20,7 +20,8 @@ public enum ProductServiceErrorCode {
     ATTRIBUTE_REQUIRED(4004, "必填属性缺失"),
     PRODUCT_NOT_FOUND(4101, "商品不存在"),
     SKU_NOT_FOUND(4201, "SKU 不存在"),
-    STOCK_NOT_ENOUGH(4202, "库存不足");
+    STOCK_NOT_ENOUGH(4202, "库存不足"),
+    DEDUCT_RECORD_NOT_FOUND(4203, "扣减记录不存在");
 
     /** 业务码 */
     private final int code;

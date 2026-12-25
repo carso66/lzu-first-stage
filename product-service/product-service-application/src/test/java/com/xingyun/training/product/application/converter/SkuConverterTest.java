@@ -34,6 +34,7 @@ class SkuConverterTest {
         assertEquals(699900L, response.getPrice());
         assertEquals(50, response.getStock());
         assertEquals(1, response.getStatus());
+        assertEquals("iPhone 15", response.getProductName());
     }
 
     @Test
@@ -50,6 +51,7 @@ class SkuConverterTest {
         assertNull(response.getPrice());
         assertNull(response.getStock());
         assertNull(response.getStatus());
+        assertNull(response.getProductName());
     }
 
     private Sku buildSku() {
@@ -60,6 +62,7 @@ class SkuConverterTest {
         sku.setPrice(699900L);
         sku.setStock(50);
         sku.setStatus(1);
+        sku.setProductName("iPhone 15");
         return sku;
     }
 }
