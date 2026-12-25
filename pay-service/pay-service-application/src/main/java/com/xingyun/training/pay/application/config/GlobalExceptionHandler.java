@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -47,6 +48,12 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(PayServiceErrorCode.INTERNAL_ERROR.getCode(), "系统异常"));
     }
 
+    /** JSON 类型错误、小数数量及整数溢出属于参数错误。 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadable(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                PayServiceErrorCode.PARAM_ERROR.getCode(), PayServiceErrorCode.PARAM_ERROR.getMessage()));
+    }
 
     private HttpStatus toStatus(int code) {
         return switch (code) {
