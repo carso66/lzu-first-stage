@@ -10,4 +10,7 @@ public interface SkuDomainFacade {
 
     /** 按条件扣减库存，成功更新一行时返回 true。 */
     boolean deductStock(Long skuId, int quantity);
+
+    /** 仅供已匹配原记录的回补使用。 */
+    void restoreStock(Long skuId, int quantity);
 }

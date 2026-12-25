@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS stock_deduction;
 DROP TABLE IF EXISTS sku;
 DROP TABLE IF EXISTS product;
 DROP TABLE IF EXISTS attribute_template;
@@ -58,3 +59,14 @@ CREATE TABLE sku (
     version INT DEFAULT 0
 );
 CREATE INDEX idx_sku_product ON sku(product_id);
+
+CREATE TABLE IF NOT EXISTS stock_deduction (
+    deduct_request_id VARCHAR(128) NOT NULL PRIMARY KEY,
+    sku_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    account_id BIGINT NOT NULL,
+    buyer_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);

@@ -6,6 +6,7 @@ import com.xingyun.training.product.application.facade.domain.AttributeTemplateD
 import com.xingyun.training.product.application.facade.domain.CategoryDomainFacade;
 import com.xingyun.training.product.application.facade.domain.ProductDomainFacade;
 import com.xingyun.training.product.application.facade.domain.SkuDomainFacade;
+import com.xingyun.training.product.application.facade.domain.StockDeductionDomainFacade;
 import com.xingyun.training.product.application.security.UserContext;
 import com.xingyun.training.product.client.request.ProductCreateRequest;
 import com.xingyun.training.product.client.request.SkuRequest;
@@ -34,8 +35,9 @@ class ProductCmdFacadeTest {
     private final AttributeTemplateDomainFacade templates = mock(AttributeTemplateDomainFacade.class);
     private final ProductDomainFacade products = mock(ProductDomainFacade.class);
     private final SkuDomainFacade skus = mock(SkuDomainFacade.class);
+    private final StockDeductionDomainFacade deductions = mock(StockDeductionDomainFacade.class);
     private final ProductCmdFacadeImpl cmd = new ProductCmdFacadeImpl(
-            new UserAbilityProvider(users), categories, templates, products, skus);
+            new UserAbilityProvider(users), categories, templates, products, skus, deductions);
 
     @BeforeEach
     void login() {
@@ -132,6 +134,7 @@ class ProductCmdFacadeTest {
 
     @Test
     void shouldReportMissingSkuBeforeAttemptingDeduction() {
+        UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
         // Arrange
         StockDeductRequest request = new StockDeductRequest();
         request.setQuantity(1);
@@ -146,6 +149,7 @@ class ProductCmdFacadeTest {
 
     @Test
     void shouldTranslateFailedConditionalUpdate() {
+        UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
         // Arrange
         Sku sku = new Sku();
         sku.setProductId(5L);
@@ -163,6 +167,7 @@ class ProductCmdFacadeTest {
 
     @Test
     void shouldValidateQuantityBeforeReadingSku() {
+        UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
         // Arrange
         StockDeductRequest request = new StockDeductRequest();
         request.setQuantity(0);
@@ -170,6 +175,22 @@ class ProductCmdFacadeTest {
         BizException error = assertThrows(BizException.class, () -> cmd.deductStock(7L, request));
         // Assert
         assertEquals(400, error.getCode());
+        verifyNoInteractions(skus, products);
+    }
+
+    @Test
+    void shouldRejectUnauthenticatedOrNonBuyerBeforeAccessingInventory() {
+        StockDeductRequest request = new StockDeductRequest();
+        request.setQuantity(1);
+        UserContext.clear();
+        assertEquals(401, assertThrows(BizException.class,
+                () -> cmd.deductStock(7L, request)).getCode());
+        UserContext.set(new LoginUser(10L, 3L, "SELLER", "卖家"));
+        assertEquals(403, assertThrows(BizException.class,
+                () -> cmd.deductStock(7L, request)).getCode());
+        UserContext.set(new LoginUser(20L, null, "BUYER", "仅账号"));
+        assertEquals(403, assertThrows(BizException.class,
+                () -> cmd.deductStock(7L, request)).getCode());
         verifyNoInteractions(skus, products);
     }
 }

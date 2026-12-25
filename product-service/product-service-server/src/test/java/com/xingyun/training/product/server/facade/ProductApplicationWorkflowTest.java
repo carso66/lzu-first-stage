@@ -125,7 +125,9 @@ class ProductApplicationWorkflowTest {
         var page = productQuery.page(1, 10, "短袖", "ON", shirtId);
         Long red = detail.getSkus().getFirst().getId();
         Long blue = detail.getSkus().getLast().getId();
+        UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
         boolean deducted = productCmd.deductStock(red, one());
+        login();
         productCmd.offShelf(detail.getId());
 
         // Assert
@@ -148,6 +150,7 @@ class ProductApplicationWorkflowTest {
         assertEquals(10, productQuery.getSku(blue).getStock());
         assertTrue(productQuery.page(1, 10, null, "ON", shirtId).getList().isEmpty());
         assertEquals(1, productQuery.page(1, 10, null, "OFF", shirtId).getTotal());
+        UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
         assertEquals(4202, assertThrows(BizException.class, () -> productCmd.deductStock(blue, one())).getCode());
         assertEquals(10, productQuery.getSku(blue).getStock());
     }
@@ -241,9 +244,12 @@ class ProductApplicationWorkflowTest {
                             throw new IllegalStateException("等待并发开始超时");
                         }
                         try {
+                            UserContext.set(new LoginUser(20L, 7L, "BUYER", "买家"));
                             return productCmd.deductStock(skuId, one()) ? 0 : -1;
                         } catch (BizException e) {
                             return e.getCode();
+                        } finally {
+                            UserContext.clear();
                         }
                     }));
                 }

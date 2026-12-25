@@ -16,4 +16,7 @@ public interface SkuRepository {
     Sku save(Sku sku);
     boolean deductStock(Long skuId, int quantity);
     List<Sku> listByProductIds(List<Long> productIds);
+
+    /** 不检查可售状态，原子加回库存并检查整数上限。 */
+    boolean restoreStock(Long skuId, int quantity);
 }

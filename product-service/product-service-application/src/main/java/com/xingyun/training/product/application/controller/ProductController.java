@@ -7,6 +7,7 @@ import com.xingyun.training.product.application.domain.request.CategoryCreateReq
 import com.xingyun.training.product.application.domain.request.CategoryUpdateRequestVO;
 import com.xingyun.training.product.application.domain.request.ProductCreateRequestVO;
 import com.xingyun.training.product.application.domain.request.StockDeductRequestVO;
+import com.xingyun.training.product.application.domain.request.StockRestoreRequestVO;
 import com.xingyun.training.product.application.domain.response.AttributeTemplateResponseVO;
 import com.xingyun.training.product.application.domain.response.CategoryResponseVO;
 import com.xingyun.training.product.application.domain.response.ProductResponseVO;
@@ -103,7 +104,7 @@ public class ProductController {
 
     @Operation(summary = "上架自己的商品")
     @PutMapping("/api/products/{id}/on")
-    public ApiResponse<Void> onShelf(@PathVariable("id") Long id) {
+    public ApiResponse<Boolean> onShelf(@PathVariable("id") Long id) {
         return facade.onShelf(id);
     }
 
@@ -124,5 +125,12 @@ public class ProductController {
     public ApiResponse<Boolean> deductStock(@PathVariable("skuId") Long skuId,
                                            @Valid @RequestBody StockDeductRequestVO vo) {
         return facade.deductStock(skuId, REQUEST.toRequest(vo));
+    }
+
+    @Operation(summary = "按原扣减编号全量回补库存", description = "不要求商品上架。重复同内容回补仅增加一次库存。")
+    @PostMapping("/internal/skus/{skuId}/restore")
+    public ApiResponse<Boolean> restoreStock(@PathVariable("skuId") Long skuId,
+                                            @Valid @RequestBody StockRestoreRequestVO vo) {
+        return facade.restoreStock(skuId, REQUEST.toRequest(vo));
     }
 }

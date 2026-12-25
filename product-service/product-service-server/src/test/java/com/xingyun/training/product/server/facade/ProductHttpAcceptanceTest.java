@@ -156,13 +156,16 @@ class ProductHttpAcceptanceTest {
         String page = "/api/products/page?categoryId=" + id + "&status=";
 
         // Act
-        ok(PUT, product + "/on", null);
+        var onShelf = ok(PUT, product + "/on", null);
         var detail = ok(GET, product, null);
         var listed = ok(GET, page + "ON", null);
         var skus = detail.required("skus");
         String red = "/internal/skus/" + skus.required(0).required("id").asLong();
         String blue = "/internal/skus/" + skus.required(1).required("id").asLong();
         var before = check(send(buyer, GET, red, null), 200, 0);
+        check(send(seller, POST, red + "/deduct", Map.of("quantity", 1)), 403, 403);
+        String accountOnly = tokens.issue(new LoginUser(21L, null, "BUYER", "仅账号"));
+        check(send(accountOnly, POST, red + "/deduct", Map.of("quantity", 1)), 403, 403);
         var deducted = check(send(buyer, POST, red + "/deduct", Map.of("quantity", 1)), 200, 0);
         var after = check(send(buyer, GET, red, null), 200, 0);
         ok(PUT, product + "/off", null);
@@ -175,6 +178,7 @@ class ProductHttpAcceptanceTest {
         assertEquals(detail, listed.required("list").required(0));
         assertEquals(9900, before.required("price").asLong());
         assertEquals(1, before.required("stock").asInt());
+        assertTrue(onShelf.isBoolean() && onShelf.booleanValue());
         assertTrue(deducted.asBoolean());
         assertEquals(0, after.required("stock").asInt());
         assertEquals(10, ok(GET, blue, null).required("stock").asInt());
@@ -203,7 +207,7 @@ class ProductHttpAcceptanceTest {
         }
 
         // Assert
-        assertEquals(12, count);
+        assertEquals(13, count);
         assertEquals("bearer", docs.at("/components/securitySchemes/bearerAuth/scheme").asText());
     }
 

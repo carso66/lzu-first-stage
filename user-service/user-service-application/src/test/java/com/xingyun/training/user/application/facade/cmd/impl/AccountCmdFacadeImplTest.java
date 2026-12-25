@@ -3,6 +3,8 @@ package com.xingyun.training.user.application.facade.cmd.impl;
 import com.xingyun.training.user.application.ability.PasswordAbilityProvider;
 import com.xingyun.training.user.application.ability.TokenAbilityProvider;
 import com.xingyun.training.user.application.facade.domain.AccountDomainFacade;
+import com.xingyun.training.user.application.facade.domain.BuyerDomainFacade;
+import com.xingyun.training.user.domain.aggregate.buyer.root.Buyer;
 import com.xingyun.training.user.application.facade.domain.SellerDomainFacade;
 import com.xingyun.training.user.client.domain.request.account.LoginRequest;
 import com.xingyun.training.user.client.domain.request.account.ChangePasswordRequest;
@@ -70,9 +72,10 @@ class AccountCmdFacadeImplTest {
     private final TokenAbilityProvider tokenAbilityProvider = mock(TokenAbilityProvider.class);
     private final SmsAbility smsAbility = mock(SmsAbility.class);
     private final SellerDomainFacade sellerDomainFacade = mock(SellerDomainFacade.class);
+    private final BuyerDomainFacade buyerDomainFacade = mock(BuyerDomainFacade.class);
 
     private final AccountCmdFacadeImpl facade = new AccountCmdFacadeImpl(
-            accountDomainFacade, passwordAbilityProvider, tokenAbilityProvider, smsAbility, sellerDomainFacade);
+            accountDomainFacade, passwordAbilityProvider, tokenAbilityProvider, smsAbility, sellerDomainFacade, buyerDomainFacade);
 
     /**
      * 构造一个启用状态的买家账号。
@@ -94,6 +97,9 @@ class AccountCmdFacadeImplTest {
         when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
         when(tokenAbilityProvider.getDefault()).thenReturn(tokenAbility);
         when(accountDomainFacade.getByAccount("buyer01")).thenReturn(account());
+        Buyer buyer = new Buyer();
+        buyer.setId(7L);
+        when(buyerDomainFacade.getByAccountId(1L)).thenReturn(buyer);
         when(passwordAbility.matches("123456", "hash")).thenReturn(true);
         when(tokenAbility.issue(any(UserContext.class))).thenReturn("token");
         LoginRequest request = new LoginRequest();
@@ -106,12 +112,16 @@ class AccountCmdFacadeImplTest {
         // Assert: verify（结果断言 + 交互验证）
         assertEquals("token", response.getToken());
         assertEquals(1L, response.getAccountId());
-        assertEquals(1L, response.getUserId());
+        assertEquals(7L, response.getUserId());
+        ArgumentCaptor<UserContext> captor = ArgumentCaptor.forClass(UserContext.class);
+        verify(tokenAbility).issue(captor.capture());
+        assertEquals(1L, captor.getValue().getAccountId());
+        assertEquals(7L, captor.getValue().getUserId());
         assertEquals("BUYER", response.getRole());
         verifyNoInteractions(sellerDomainFacade);
         verify(accountDomainFacade).getByAccount("buyer01");
         verify(passwordAbility).matches("123456", "hash");
-        verify(tokenAbility).issue(any(UserContext.class));
+
     }
 
     @Test
@@ -166,6 +176,9 @@ class AccountCmdFacadeImplTest {
         // Arrange: setup + mock
         when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
         when(accountDomainFacade.getByAccount("buyer01")).thenReturn(account());
+        Buyer buyer = new Buyer();
+        buyer.setId(7L);
+        when(buyerDomainFacade.getByAccountId(1L)).thenReturn(buyer);
         when(passwordAbility.matches("bad", "hash")).thenReturn(false);
         LoginRequest request = new LoginRequest();
         request.setAccount("buyer01");
@@ -196,5 +209,44 @@ class AccountCmdFacadeImplTest {
         assertEquals(UserServiceErrorCode.LOGIN_FAILED.getCode(), ex.getCode());
         verify(accountDomainFacade).getByAccount("nobody");
         verifyNoInteractions(passwordAbility, tokenAbility);
+    }
+
+    @Test
+    void accountWithoutBuyerProfileCanLoginButHasNoBuyerId() {
+        when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
+        when(tokenAbilityProvider.getDefault()).thenReturn(tokenAbility);
+        when(accountDomainFacade.getByAccount("buyer01")).thenReturn(account());
+        when(passwordAbility.matches("123456", "hash")).thenReturn(true);
+        when(buyerDomainFacade.getByAccountId(1L))
+                .thenThrow(new BizException(UserServiceErrorCode.BUYER_NOT_FOUND));
+        when(tokenAbility.issue(any(UserContext.class))).thenReturn("token");
+        LoginRequest request = new LoginRequest();
+        request.setAccount("buyer01");
+        request.setPassword("123456");
+
+        LoginResponse response = facade.login(request);
+
+        assertEquals(1L, response.getAccountId());
+        org.junit.jupiter.api.Assertions.assertNull(response.getUserId());
+        ArgumentCaptor<UserContext> captor = ArgumentCaptor.forClass(UserContext.class);
+        verify(tokenAbility).issue(captor.capture());
+        org.junit.jupiter.api.Assertions.assertNull(captor.getValue().getUserId());
+    }
+
+    @Test
+    void buyerLookupFailureDoesNotIssueToken() {
+        when(passwordAbilityProvider.getDefault()).thenReturn(passwordAbility);
+        when(accountDomainFacade.getByAccount("buyer01")).thenReturn(account());
+        when(passwordAbility.matches("123456", "hash")).thenReturn(true);
+        when(buyerDomainFacade.getByAccountId(1L))
+                .thenThrow(new BizException(UserServiceErrorCode.UNAUTHORIZED));
+        LoginRequest request = new LoginRequest();
+        request.setAccount("buyer01");
+        request.setPassword("123456");
+
+        BizException error = assertThrows(BizException.class, () -> facade.login(request));
+
+        assertEquals(UserServiceErrorCode.UNAUTHORIZED.getCode(), error.getCode());
+        verifyNoInteractions(tokenAbility);
     }
 }

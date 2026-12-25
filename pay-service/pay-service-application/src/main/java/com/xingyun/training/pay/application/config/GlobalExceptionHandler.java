@@ -1,12 +1,13 @@
 package com.xingyun.training.pay.application.config;
 
 import com.xingyun.training.pay.common.api.ApiResponse;
-import com.xingyun.training.pay.common.api.ErrorCode;
+import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
 import com.xingyun.training.pay.common.exception.BizException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -30,21 +31,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DuplicateKeyException.class)
     public ResponseEntity<ApiResponse<Void>> handleDuplicate(DuplicateKeyException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(ApiResponse.error(ErrorCode.CONFLICT.getCode(), "数据已存在"));
+                .body(ApiResponse.error(PayServiceErrorCode.CONFLICT.getCode(), "数据已存在"));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .findFirst().map(err -> err.getField() + " " + err.getDefaultMessage()).orElse("参数错误");
-        return ResponseEntity.badRequest().body(ApiResponse.error(ErrorCode.PARAM_ERROR.getCode(), message));
+        return ResponseEntity.badRequest().body(ApiResponse.error(PayServiceErrorCode.PARAM_ERROR.getCode(), message));
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleOther(Exception e) {
         log.error("unexpected error", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(ApiResponse.error(ErrorCode.INTERNAL_ERROR.getCode(), "系统异常"));
+                .body(ApiResponse.error(PayServiceErrorCode.INTERNAL_ERROR.getCode(), "系统异常"));
+    }
+
+    /** JSON 类型错误、小数数量及整数溢出属于参数错误。 */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadable(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(ApiResponse.error(
+                PayServiceErrorCode.PARAM_ERROR.getCode(), PayServiceErrorCode.PARAM_ERROR.getMessage()));
     }
 
     private HttpStatus toStatus(int code) {
