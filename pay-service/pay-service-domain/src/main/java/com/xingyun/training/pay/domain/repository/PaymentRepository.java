@@ -1,6 +1,6 @@
 package com.xingyun.training.pay.domain.repository;
 
-import com.xingyun.training.pay.domain.model.payment.Payment;
+import com.xingyun.training.pay.domain.aggregate.payment.root.Payment;
 
 import java.util.Optional;
 

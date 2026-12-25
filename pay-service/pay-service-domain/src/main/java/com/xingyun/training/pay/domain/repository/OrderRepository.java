@@ -1,8 +1,8 @@
 package com.xingyun.training.pay.domain.repository;
 
 import com.xingyun.training.pay.common.api.PageResult;
-import com.xingyun.training.pay.common.model.OrderStatus;
-import com.xingyun.training.pay.domain.model.order.Order;
+import com.xingyun.training.pay.common.enums.order.OrderStatusEnum;
+import com.xingyun.training.pay.domain.aggregate.order.root.Order;
 
 import java.util.Optional;
 
@@ -14,7 +14,7 @@ import java.util.Optional;
  **/
 public interface OrderRepository {
     Optional<Order> findByOrderNo(String orderNo);
-    PageResult<Order> page(Long buyerId, int page, int size, OrderStatus status);
+    PageResult<Order> page(Long buyerId, int page, int size, OrderStatusEnum status);
     Order save(Order order);
-    void updateStatus(String orderNo, OrderStatus status);
+    void updateStatus(String orderNo, OrderStatusEnum status);
 }
