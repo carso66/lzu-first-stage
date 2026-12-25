@@ -1,6 +1,7 @@
 package com.xingyun.training.product.domain.aggregate.product.repository;
 
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
+import com.xingyun.training.product.domain.aggregate.product.entity.SkuDeductRecord;
 
 import java.util.List;
 import java.util.Optional;
@@ -21,4 +22,12 @@ public interface SkuRepository {
     Sku save(Sku sku);
 
     boolean deductStock(Long skuId, int quantity);
+
+    boolean restoreStock(Long skuId, int quantity);
+
+    void saveDeductRecord(SkuDeductRecord record);
+
+    Optional<SkuDeductRecord> findByDeductRequestId(String deductRequestId);
+
+    int updateRecordStatus(String deductRequestId, String fromStatus, String toStatus);
 }

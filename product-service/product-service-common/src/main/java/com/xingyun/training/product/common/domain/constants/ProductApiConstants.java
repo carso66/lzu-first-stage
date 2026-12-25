@@ -36,6 +36,8 @@ public final class ProductApiConstants {
     public static final String PATH_SKU_DETAIL = "/{skuId}";
     /** 相对路径：扣库存 */
     public static final String PATH_DEDUCT = "/{skuId}/deduct";
+    /** 相对路径：回补库存 */
+    public static final String PATH_RESTORE = "/{skuId}/restore";
 
     /** 路径变量：id */
     public static final String VAR_ID = "id";
