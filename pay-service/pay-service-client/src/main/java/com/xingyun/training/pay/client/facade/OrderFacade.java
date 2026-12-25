@@ -4,6 +4,8 @@ import com.xingyun.training.pay.client.request.CreateOrderRequest;
 import com.xingyun.training.pay.client.response.OrderResponse;
 import com.xingyun.training.pay.common.api.ApiResponse;
 import com.xingyun.training.pay.common.api.PageResult;
+import com.xingyun.training.pay.common.domain.constants.PageConstants;
+import com.xingyun.training.pay.common.domain.constants.PayApiConstants;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,18 +22,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 @FeignClient(name = "pay-service", contextId = "orderFacade")
 public interface OrderFacade {
 
-    @PostMapping("/api/orders")
+    // W3 本轮第 2 步将原有接口的路径、参数名和分页默认值改为引用常量。
+    // 按 SKU 和数量下单，返回服务端计价后的订单与成交快照。
+    @PostMapping(PayApiConstants.ORDER_BASE)
     ApiResponse<OrderResponse> create(@RequestBody CreateOrderRequest request);
 
-    @GetMapping("/api/orders/{orderNo}")
-    ApiResponse<OrderResponse> detail(@PathVariable("orderNo") String orderNo);
+    // 查询当前买家的订单及成交明细。
+    @GetMapping(PayApiConstants.ORDER_DETAIL)
+    ApiResponse<OrderResponse> detail(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo);
 
-    @GetMapping("/api/orders/page")
+    // 分页查询当前买家的订单，允许省略状态筛选。
+    @GetMapping(PayApiConstants.ORDER_PAGE)
     ApiResponse<PageResult<OrderResponse>> page(
-            @RequestParam(name = "page", defaultValue = "1") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size,
-            @RequestParam(name = "status", required = false) String status);
+            @RequestParam(name = PageConstants.PARAM_PAGE, defaultValue = PageConstants.DEFAULT_PAGE_TEXT) int page,
+            @RequestParam(name = PageConstants.PARAM_SIZE, defaultValue = PageConstants.DEFAULT_SIZE_TEXT) int size,
+            @RequestParam(name = PageConstants.PARAM_STATUS, required = false) String status);
 
-    @PostMapping("/api/orders/{orderNo}/cancel")
-    ApiResponse<Void> cancel(@PathVariable("orderNo") String orderNo);
+    // 取消待支付订单的选修契约。
+    @PostMapping(PayApiConstants.ORDER_CANCEL)
+    ApiResponse<Void> cancel(@PathVariable(PayApiConstants.VAR_ORDER_NO) String orderNo);
 }

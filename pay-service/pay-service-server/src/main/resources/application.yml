@@ -14,6 +14,9 @@ spring:
       mode: always
       schema-locations: classpath:schema.sql
   cloud:
+    loadbalancer:
+      retry:
+        enabled: false
     nacos:
       discovery:
         enabled: false
