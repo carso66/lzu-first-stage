@@ -33,6 +33,7 @@ public class SkuCmdFacadeImpl implements SkuCmdFacade {
     public boolean deductStock(Long skuId, StockDeductRequest request) {
         String deductRequestId = request.getDeductRequestId();
         if (deductRequestId == null || deductRequestId.isBlank()) {
+            SellerRoleGuard.assertSeller();
             return skuDomainFacade.deductStock(skuId, request.getQuantity());
         }
         LoginUser user = requireBuyer();

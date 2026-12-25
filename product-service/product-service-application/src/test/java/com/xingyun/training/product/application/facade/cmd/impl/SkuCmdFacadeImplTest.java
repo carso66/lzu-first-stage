@@ -39,8 +39,23 @@ class SkuCmdFacadeImplTest {
     }
 
     @Test
-    void deductStockShouldDelegate() {
+    void deductStockWithoutRequestIdShouldRejectBuyer() {
         // Arrange
+        UserContext.set(new LoginUser(100L, 200L, "BUYER", "buyer"));
+        StockDeductRequest request = new StockDeductRequest();
+        request.setQuantity(5);
+
+        // Act & Assert
+        BizException ex = assertThrows(BizException.class,
+                () -> facade.deductStock(1L, request));
+        assertEquals(ProductServiceErrorCode.FORBIDDEN.getCode(), ex.getCode());
+        verifyNoInteractions(skuDomainFacade);
+    }
+
+    @Test
+    void deductStockWithoutRequestIdShouldDelegateForSeller() {
+        // Arrange
+        UserContext.set(new LoginUser(100L, 300L, "SELLER", "seller"));
         StockDeductRequest request = new StockDeductRequest();
         request.setQuantity(5);
         when(skuDomainFacade.deductStock(1L, 5)).thenReturn(true);
