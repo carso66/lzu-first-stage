@@ -1,19 +1,20 @@
 # product-service · 商品域
 
-W2 项目。DDD 多模块骨架已初始化，可编译/启动；W2 补业务实现。
+W2 商品服务包括类目、属性模板、SPU/SKU、上下架和供 W3 调用的库存接口。
 
 ## 启动
 
+在仓库根目录使用 JDK 21。首次构建先将本仓库的 W1 用户服务客户端及其依赖安装到 Maven 本地仓库。
+
 ```bash
-export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-export PATH=$JAVA_HOME/bin:$PATH
-mvn -f product-service/pom.xml -DskipTests clean package
-java -jar product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar
+mvn -f user-service/pom.xml -pl user-service-client -am -DskipTests install
+mvn -f product-service/pom.xml clean verify
+java -jar product-service/product-service-server/target/product-service-server-1.0.0-SNAPSHOT.jar --product.user-service.url=http://127.0.0.1:8081
 ```
 
-Swagger：http://localhost:8082/swagger-ui.html
+默认使用内存 H2。用 W1 卖家登录后，打开 [Swagger](http://localhost:8082/swagger-ui.html)，点击 Authorize 并粘贴 Token，Swagger 会自动加上 `Bearer` 前缀。两服务使用相同的 JWT 签名配置。
 
-默认 `local` 使用内存 H2。独立 H2、Nacos 联调和 `dev` 启动见 [环境配置与启动](../tools/README.md)。
+通过 Nacos 联调时，移除 `--product.user-service.url`，启用 `--spring.profiles.active=nacos`。按环境设置 `NACOS_SERVER_ADDR`、`NACOS_NAMESPACE` 和 `NACOS_GROUP`，使两个服务注册到同一命名空间和分组。使用 MySQL 时启用 `mysql,nacos` 并按实际环境设置 `SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`。在空的 `mall_product` 测试库执行 [schema.sql](product-service-server/src/main/resources/schema.sql) 完成初始化。
 
 ## 范围
 

@@ -13,6 +13,8 @@ import java.util.Optional;
  **/
 public interface AttributeTemplateRepository {
     Optional<AttributeTemplate> findById(Long id);
+    List<AttributeTemplate> findAll();
     List<AttributeTemplate> listByCategoryId(Long categoryId);
+    boolean existsByCategoryIdAndName(Long categoryId, String name);
     AttributeTemplate save(AttributeTemplate template);
 }

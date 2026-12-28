@@ -1,13 +1,7 @@
 package com.xingyun.training.product.infrastructure.db.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.xingyun.training.product.common.api.ErrorCode;
-import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.model.CommonStatus;
 import com.xingyun.training.product.domain.model.attribute.AttributeTemplate;
 import com.xingyun.training.product.infrastructure.db.entity.AttributeTemplatePO;
@@ -29,13 +23,8 @@ public interface AttributeTemplatePOConverter {
     /** MapStruct 生成的转换器实例，由属性模板仓储直接使用。 */
     AttributeTemplatePOConverter INSTANCE = Mappers.getMapper(AttributeTemplatePOConverter.class);
 
-    /** 把选项列表写成 JSON 文本。 */
-    ObjectWriter OPTIONS_WRITER = new ObjectMapper().writer();
-
-    /** 把数据库里的 JSON 数组读成字符串列表，整段文本须是一个 JSON 值。 */
-    ObjectReader OPTIONS_READER = new ObjectMapper()
-            .readerFor(new TypeReference<List<String>>() {})
-            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    /** 把数据库里的 JSON 数组读成字符串列表。 */
+    ObjectReader OPTIONS_READER = PersistenceJson.readerFor(new TypeReference<List<String>>() {});
 
     /**
      * 把业务代码里的属性模板转成可入库的对象。
@@ -60,14 +49,7 @@ public interface AttributeTemplatePOConverter {
      * @return 写入 options 列的 JSON 文本
      */
     default String optionsToJson(List<String> options) {
-        if (options == null) {
-            return null;
-        }
-        try {
-            return OPTIONS_WRITER.writeValueAsString(options);
-        } catch (JsonProcessingException exception) {
-            throw optionsError("属性模板选项无法保存为 JSON", exception);
-        }
+        return PersistenceJson.write(options, "属性模板选项无法保存为 JSON");
     }
 
     /**
@@ -77,14 +59,7 @@ public interface AttributeTemplatePOConverter {
      * @return 可选值列表
      */
     default List<String> optionsFromJson(String json) {
-        if (json == null) {
-            return null;
-        }
-        try {
-            return OPTIONS_READER.readValue(json);
-        } catch (JsonProcessingException exception) {
-            throw optionsError("属性模板选项无法从 JSON 读取", exception);
-        }
+        return PersistenceJson.read(OPTIONS_READER, json, "属性模板选项无法从 JSON 读取");
     }
 
     /**
@@ -108,12 +83,5 @@ public interface AttributeTemplatePOConverter {
      */
     default Boolean flagFromCode(Integer code) {
         return code == null ? null : CommonStatus.from(code) == CommonStatus.ENABLED;
-    }
-
-    /** 统一抛出业务异常，同时保留 Jackson 报错供排查。 */
-    private static BizException optionsError(String message, JsonProcessingException cause) {
-        BizException error = new BizException(ErrorCode.INTERNAL_ERROR, message);
-        error.initCause(cause);
-        return error;
     }
 }
