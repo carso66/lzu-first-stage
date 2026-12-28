@@ -5,12 +5,12 @@ import com.xingyun.training.pay.common.exception.BizException;
 import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
 import com.xingyun.training.pay.domain.aggregate.order.valueobject.SkuInfo;
 import com.xingyun.training.pay.infrastructure.port.rpc.product.ProductProxy;
-import com.xingyun.training.product.client.domain.request.product.StockDeductRequest;
-import com.xingyun.training.product.client.domain.request.product.StockRestoreRequest;
-import com.xingyun.training.product.client.domain.response.product.ProductResponse;
-import com.xingyun.training.product.client.domain.response.product.SkuResponse;
+import com.xingyun.training.product.client.request.StockDeductRequest;
+import com.xingyun.training.product.client.request.StockRestoreRequest;
+import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import com.xingyun.training.product.client.facade.ProductFacade;
-import com.xingyun.training.product.common.domain.response.ApiResponse;
+import com.xingyun.training.product.common.api.ApiResponse;
 import feign.FeignException;
 import feign.Request;
 import feign.Response;
@@ -152,8 +152,10 @@ class ProductAbilityImplTest {
         // Arrange
         StockDeductRequest deduct = new StockDeductRequest();
         deduct.setQuantity(2);
+        deduct.setDeductRequestId("ORD-TEST_11");
         StockRestoreRequest restore = new StockRestoreRequest();
         restore.setQuantity(2);
+        restore.setDeductRequestId("ORD-TEST_11");
         when(facade.deductStock(11L, deduct)).thenReturn(ok(true));
         when(facade.restoreStock(11L, restore)).thenReturn(ok(true));
 

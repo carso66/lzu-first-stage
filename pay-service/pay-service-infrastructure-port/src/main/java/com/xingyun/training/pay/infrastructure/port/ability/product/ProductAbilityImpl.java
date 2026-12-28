@@ -7,8 +7,8 @@ import com.xingyun.training.pay.domain.ability.product.ProductAbility;
 import com.xingyun.training.pay.domain.aggregate.order.valueobject.SkuInfo;
 import com.xingyun.training.pay.infrastructure.port.rpc.product.ProductProxy;
 import com.xingyun.training.pay.infrastructure.port.rpc.product.ProductRpcConverter;
-import com.xingyun.training.product.client.domain.response.product.ProductResponse;
-import com.xingyun.training.product.client.domain.response.product.SkuResponse;
+import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

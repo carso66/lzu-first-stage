@@ -3,9 +3,9 @@ package com.xingyun.training.pay.infrastructure.port.rpc.product;
 import com.xingyun.training.pay.common.exception.BizException;
 import com.xingyun.training.pay.common.exception.PayServiceErrorCode;
 import com.xingyun.training.pay.domain.aggregate.order.valueobject.SkuInfo;
-import com.xingyun.training.product.client.domain.response.product.ProductResponse;
-import com.xingyun.training.product.client.domain.response.product.SkuResponse;
-import com.xingyun.training.product.common.enums.product.ProductStatusEnum;
+import com.xingyun.training.product.client.response.ProductResponse;
+import com.xingyun.training.product.client.response.SkuResponse;
+import com.xingyun.training.product.common.model.ProductStatus;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -33,9 +33,9 @@ public interface ProductRpcConverter {
     /** 按商品服务状态契约转换上架状态，未知状态视为上游响应异常。 */
     default Integer toProductStatus(String code) {
         return switch (code) {
-            case String status when ProductStatusEnum.ON.name().equals(status) -> SkuInfo.PRODUCT_ON_SHELF;
-            case String status when ProductStatusEnum.DRAFT.name().equals(status)
-                    || ProductStatusEnum.OFF.name().equals(status) -> SkuInfo.PRODUCT_NOT_ON_SHELF;
+            case String status when ProductStatus.ON.name().equals(status) -> SkuInfo.PRODUCT_ON_SHELF;
+            case String status when ProductStatus.DRAFT.name().equals(status)
+                    || ProductStatus.OFF.name().equals(status) -> SkuInfo.PRODUCT_NOT_ON_SHELF;
             case null, default -> throw new BizException(PayServiceErrorCode.INTERNAL_ERROR);
         };
     }
