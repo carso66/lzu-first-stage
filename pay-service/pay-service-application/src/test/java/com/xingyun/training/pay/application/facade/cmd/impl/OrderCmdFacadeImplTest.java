@@ -43,6 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -116,12 +118,53 @@ class OrderCmdFacadeImplTest {
         assertEquals(123L, response.getCreatedAt());
         assertEquals(List.of(2000L, 2500L), response.getItems().stream().map(item -> item.getAmount()).toList());
         InOrder calls = inOrder(product, transactions, orders);
-        calls.verify(product).deductStock(11L, 2);
-        calls.verify(product).deductStock(12L, 1);
+        calls.verify(product).deductStock(11L, 2, response.getOrderNo() + "_11");
+        calls.verify(product).deductStock(12L, 1, response.getOrderNo() + "_12");
         calls.verify(transactions).getTransaction(any(TransactionDefinition.class));
         calls.verify(orders).save(any(Order.class));
         calls.verify(transactions).commit(transaction);
-        verify(product, never()).restoreStock(anyLong(), anyInt());
+        verify(product, never()).restoreStock(anyLong(), anyInt(), anyString());
+    }
+
+    @Test
+    void mergesRepeatedSkusBeforePricingAndDeductionWithoutChangingRequest() {
+        prepareBuyer(1);
+        prepareSkus(11L, 12L);
+        beginTransaction();
+        when(orders.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateOrderRequest request = request(line(11L, 1), line(12L, 1), line(11L, 2));
+
+        OrderResponse response = facade.create(request);
+
+        assertEquals(5500L, response.getAmount());
+        assertEquals(List.of(11L, 12L), response.getItems().stream().map(item -> item.getSkuId()).toList());
+        assertEquals(List.of(3, 1), response.getItems().stream().map(item -> item.getQuantity()).toList());
+        assertEquals(List.of(1, 1, 2), request.getItems().stream().map(OrderItemRequest::getQuantity).toList());
+        verify(orders).getSkus(List.of(11L, 12L));
+        verify(product).deductStock(11L, 3, response.getOrderNo() + "_11");
+        verify(product).deductStock(12L, 1, response.getOrderNo() + "_12");
+    }
+
+    @Test
+    void rejectsCombinedQuantityAboveStockBeforeAnyDeduction() {
+        prepareBuyer(1);
+        when(orders.getSkus(List.of(11L))).thenReturn(Map.of(11L, sku(11L, 1000L)));
+
+        BizException error = assertThrows(BizException.class,
+                () -> facade.create(request(line(11L, 3), line(11L, 2))));
+
+        assertEquals(PayServiceErrorCode.STOCK_NOT_ENOUGH, error.getErrorCode());
+        verifyNoInteractions(productProvider, product, transactions);
+        verify(orders, never()).save(any());
+    }
+
+    @Test
+    void rejectsMergedQuantityOverflowBeforeCallingUpstream() {
+        BizException error = assertThrows(BizException.class,
+                () -> facade.create(request(line(11L, Integer.MAX_VALUE), line(11L, 1))));
+
+        assertEquals(PayServiceErrorCode.PARAM_ERROR, error.getErrorCode());
+        verifyNoInteractions(userProvider, productProvider, orders, transactions);
     }
 
     @Test
@@ -170,13 +213,13 @@ class OrderCmdFacadeImplTest {
                 throw deductFailure;
             }
             return null;
-        }).when(product).deductStock(anyLong(), anyInt());
+        }).when(product).deductStock(anyLong(), anyInt(), anyString());
         doAnswer(invocation -> {
             if (Long.valueOf(11L).equals(invocation.getArgument(0))) {
                 throw new BizException(PayServiceErrorCode.INTERNAL_ERROR);
             }
             return null;
-        }).when(product).restoreStock(anyLong(), anyInt());
+        }).when(product).restoreStock(anyLong(), anyInt(), anyString());
         CreateOrderRequest request = request(line(11L, 2), line(12L, 1), line(13L, 1), line(14L, 1));
 
         // Act
@@ -185,14 +228,14 @@ class OrderCmdFacadeImplTest {
         // Assert
         assertSame(deductFailure, error);
         InOrder calls = inOrder(product);
-        calls.verify(product).deductStock(11L, 2);
-        calls.verify(product).deductStock(12L, 1);
-        calls.verify(product).deductStock(13L, 1);
-        calls.verify(product).restoreStock(11L, 2);
-        calls.verify(product).restoreStock(12L, 1);
-        verify(product, never()).deductStock(14L, 1);
-        verify(product, never()).restoreStock(13L, 1);
-        verify(product, never()).restoreStock(14L, 1);
+        calls.verify(product).deductStock(eq(11L), eq(2), anyString());
+        calls.verify(product).deductStock(eq(12L), eq(1), anyString());
+        calls.verify(product).deductStock(eq(13L), eq(1), anyString());
+        calls.verify(product).restoreStock(eq(11L), eq(2), anyString());
+        calls.verify(product).restoreStock(eq(12L), eq(1), anyString());
+        verify(product, never()).deductStock(eq(14L), eq(1), anyString());
+        verify(product, never()).restoreStock(eq(13L), eq(1), anyString());
+        verify(product, never()).restoreStock(eq(14L), eq(1), anyString());
         verify(orders, never()).save(any());
         verifyNoInteractions(transactions);
     }
@@ -214,8 +257,8 @@ class OrderCmdFacadeImplTest {
         assertSame(writeFailure, error);
         InOrder calls = inOrder(transactions, product);
         calls.verify(transactions).rollback(transaction);
-        calls.verify(product).restoreStock(11L, 2);
-        calls.verify(product).restoreStock(12L, 1);
+        calls.verify(product).restoreStock(eq(11L), eq(2), anyString());
+        calls.verify(product).restoreStock(eq(12L), eq(1), anyString());
         verify(transactions, never()).commit(any());
     }
 
@@ -241,8 +284,8 @@ class OrderCmdFacadeImplTest {
         calls.verify(payments).markFailed(payment);
         calls.verify(orders).cancel(order);
         calls.verify(transactions).commit(cancellation);
-        calls.verify(product).restoreStock(11L, 2);
-        calls.verify(product).restoreStock(12L, 1);
+        calls.verify(product).restoreStock(11L, 2, ORDER_NO + "_11");
+        calls.verify(product).restoreStock(12L, 1, ORDER_NO + "_12");
         calls.verify(transactions).getTransaction(any(TransactionDefinition.class));
         calls.verify(orders).markStockRestored(ORDER_NO, ACCOUNT_ID);
         calls.verify(transactions).commit(confirmation);
@@ -254,7 +297,7 @@ class OrderCmdFacadeImplTest {
         Order order = cancellableOrder();
         when(payments.findByOrderNoForUpdate(ORDER_NO)).thenReturn(Optional.empty());
         when(productProvider.getDefault()).thenReturn(product);
-        doThrow(new BizException(PayServiceErrorCode.INTERNAL_ERROR)).when(product).restoreStock(11L, 2);
+        doThrow(new BizException(PayServiceErrorCode.INTERNAL_ERROR)).when(product).restoreStock(eq(11L), eq(2), anyString());
         SimpleTransactionStatus transaction = beginTransaction();
 
         // Act
@@ -264,8 +307,8 @@ class OrderCmdFacadeImplTest {
         InOrder calls = inOrder(orders, transactions, product);
         calls.verify(orders).cancel(order);
         calls.verify(transactions).commit(transaction);
-        calls.verify(product).restoreStock(11L, 2);
-        calls.verify(product).restoreStock(12L, 1);
+        calls.verify(product).restoreStock(11L, 2, ORDER_NO + "_11");
+        calls.verify(product).restoreStock(12L, 1, ORDER_NO + "_12");
         verify(orders, never()).markStockRestored(ORDER_NO, ACCOUNT_ID);
     }
 

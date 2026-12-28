@@ -40,15 +40,15 @@ public class ProductProxy {
         return read(() -> productFacade.detail(productId), ProductServiceErrorCode.PRODUCT_NOT_FOUND);
     }
 
-    /** 扣减指定 SKU 的库存，业务库存冲突转换为支付服务的库存不足。 */
-    public void deductStock(Long skuId, Integer quantity) {
+    /** 扣减指定 SKU 的库存；目标商品契约仅接收数量，扣减编号不透传。 */
+    public void deductStock(Long skuId, Integer quantity, String deductRequestId) {
         StockDeductRequest request = new StockDeductRequest();
         request.setQuantity(quantity);
         write(() -> productFacade.deductStock(skuId, request), true);
     }
 
-    /** 回补指定 SKU 的库存，只有成功响应才确认回补完成。 */
-    public void restoreStock(Long skuId, Integer quantity) {
+    /** 回补指定 SKU 的库存；目标商品契约仅接收数量，只有成功响应才确认完成。 */
+    public void restoreStock(Long skuId, Integer quantity, String deductRequestId) {
         StockRestoreRequest request = new StockRestoreRequest();
         request.setQuantity(quantity);
         write(() -> productFacade.restoreStock(skuId, request), false);

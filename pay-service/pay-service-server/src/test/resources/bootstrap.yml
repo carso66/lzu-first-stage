@@ -1,0 +1,12 @@
+# 测试使用本地 H2，不连接部署环境的配置中心或注册中心。
+spring:
+  application:
+    name: pay-service
+  profiles:
+    active: local
+  cloud:
+    nacos:
+      config:
+        enabled: false
+      discovery:
+        enabled: false

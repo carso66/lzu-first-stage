@@ -1,0 +1,74 @@
+# 在 pay-service 所在 Kubernetes namespace 中应用。
+# 先创建 pay-mysql-secret，包含 MYSQL_ROOT_PASSWORD 和 MYSQL_PASSWORD。
+apiVersion: v1
+kind: Service
+metadata:
+  name: pay-mysql
+spec:
+  selector:
+    app: pay-mysql
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: pay-mysql
+spec:
+  serviceName: pay-mysql
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pay-mysql
+  template:
+    metadata:
+      labels:
+        app: pay-mysql
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_DATABASE
+              value: mall_trade
+            - name: MYSQL_USER
+              value: pay_service
+            - name: TZ
+              value: Asia/Shanghai
+          envFrom:
+            - secretRef:
+                name: pay-mysql-secret
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+          startupProbe:
+            exec:
+              command: [sh, -c, 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u"$MYSQL_USER" -D mall_trade -e "SELECT 1"']
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u"$MYSQL_USER" -D mall_trade -e "SELECT 1"']
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: init
+          configMap:
+            name: pay-mysql-init
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi

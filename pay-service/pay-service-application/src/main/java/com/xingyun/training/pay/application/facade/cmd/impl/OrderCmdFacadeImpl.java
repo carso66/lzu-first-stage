@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -58,7 +59,7 @@ public class OrderCmdFacadeImpl implements OrderCmdFacade {
     @Transactional(propagation = Propagation.NEVER)
     public OrderResponse create(CreateOrderRequest request) {
         UserContext context = UserContextHolder.requireBuyer();
-        List<OrderItemRequest> items = requireItems(request);
+        List<OrderItemRequest> items = requireMergedItems(request);
         BuyerInfo buyer = userAbilityProvider.getDefault().getBuyerInfo(context.getUserId(), context.getAccountId());
         OrderDomainService.assertBuyerCanOrder(context.getAccountId(), context.getUserId(), buyer);
 
@@ -73,7 +74,7 @@ public class OrderCmdFacadeImpl implements OrderCmdFacade {
         List<OrderItem> deducted = new ArrayList<>();
         for (OrderItem item : snapshots) {
             try {
-                product.deductStock(item.getSkuId(), item.getQuantity());
+                product.deductStock(item.getSkuId(), item.getQuantity(), orderNo + "_" + item.getSkuId());
                 deducted.add(item);
             } catch (RuntimeException failure) {
                 logUnconfirmedDeduct(orderNo, item, failure);
@@ -84,7 +85,11 @@ public class OrderCmdFacadeImpl implements OrderCmdFacade {
 
         Order saved;
         try {
-            saved = transactionTemplate.execute(status -> orderDomainFacade.save(order));
+            saved = transactionTemplate.execute(status -> {
+                // 仅调试“扣库存后落单异常补偿”时取消下一行注释，调试结束后恢复注释。
+                // if (true) throw new IllegalStateException("DEBUG：库存已扣减，模拟落单失败");
+                return orderDomainFacade.save(order);
+            });
         } catch (RuntimeException failure) {
             restoreStock(product, orderNo, ORDER_SAVE_FAILED, deducted);
             throw failure;
@@ -134,7 +139,7 @@ public class OrderCmdFacadeImpl implements OrderCmdFacade {
         boolean allRestored = true;
         for (OrderItem item : items) {
             try {
-                product.restoreStock(item.getSkuId(), item.getQuantity());
+                product.restoreStock(item.getSkuId(), item.getQuantity(), orderNo + "_" + item.getSkuId());
             } catch (RuntimeException failure) {
                 allRestored = false;
                 log.error("库存回补失败，需人工核查，orderNo={}，scene={}，skuId={}，quantity={}",
@@ -152,17 +157,29 @@ public class OrderCmdFacadeImpl implements OrderCmdFacade {
                 orderNo, DEDUCT_FAILED, item.getSkuId(), item.getQuantity(), failure);
     }
 
-    private List<OrderItemRequest> requireItems(CreateOrderRequest request) {
+    /** 校验明细并按 SKU 合并数量，保留首次出现顺序，不修改调用方请求。 */
+    private List<OrderItemRequest> requireMergedItems(CreateOrderRequest request) {
         if (request == null || request.getItems() == null || request.getItems().isEmpty()) {
             throw new BizException(PayServiceErrorCode.PARAM_ERROR);
         }
-        List<OrderItemRequest> items = request.getItems();
-        for (OrderItemRequest item : items) {
+        Map<Long, OrderItemRequest> mergedItems = new LinkedHashMap<>();
+        for (OrderItemRequest item : request.getItems()) {
             if (item == null || item.getSkuId() == null || item.getSkuId() <= 0
                     || item.getQuantity() == null || item.getQuantity() <= 0) {
                 throw new BizException(PayServiceErrorCode.PARAM_ERROR);
             }
+            OrderItemRequest merged = mergedItems.computeIfAbsent(item.getSkuId(), skuId -> {
+                OrderItemRequest line = new OrderItemRequest();
+                line.setSkuId(skuId);
+                line.setQuantity(0);
+                return line;
+            });
+            try {
+                merged.setQuantity(Math.addExact(merged.getQuantity(), item.getQuantity()));
+            } catch (ArithmeticException exception) {
+                throw new BizException(PayServiceErrorCode.PARAM_ERROR);
+            }
         }
-        return items;
+        return List.copyOf(mergedItems.values());
     }
 }

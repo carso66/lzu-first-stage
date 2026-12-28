@@ -54,16 +54,16 @@ public class ProductAbilityImpl implements ProductAbility {
 
     /** 校验请求参数并扣减单个 SKU。 */
     @Override
-    public void deductStock(Long skuId, Integer quantity) {
-        validateStockChange(skuId, quantity);
-        productProxy.deductStock(skuId, quantity);
+    public void deductStock(Long skuId, Integer quantity, String deductRequestId) {
+        validateStockChange(skuId, quantity, deductRequestId);
+        productProxy.deductStock(skuId, quantity, deductRequestId);
     }
 
     /** 校验请求参数并回补单个 SKU。 */
     @Override
-    public void restoreStock(Long skuId, Integer quantity) {
-        validateStockChange(skuId, quantity);
-        productProxy.restoreStock(skuId, quantity);
+    public void restoreStock(Long skuId, Integer quantity, String deductRequestId) {
+        validateStockChange(skuId, quantity, deductRequestId);
+        productProxy.restoreStock(skuId, quantity, deductRequestId);
     }
 
     private SkuInfo loadSku(Long skuId, Map<Long, ProductResponse> products) {
@@ -79,8 +79,9 @@ public class ProductAbilityImpl implements ProductAbility {
         return ProductRpcConverter.INSTANCE.toSkuInfo(sku, product);
     }
 
-    private void validateStockChange(Long skuId, Integer quantity) {
-        if (skuId == null || skuId <= 0 || quantity == null || quantity <= 0) {
+    private void validateStockChange(Long skuId, Integer quantity, String deductRequestId) {
+        if (skuId == null || skuId <= 0 || quantity == null || quantity <= 0
+                || deductRequestId == null || !deductRequestId.matches("[A-Za-z0-9_-]{1,128}")) {
             throw new BizException(PayServiceErrorCode.PARAM_ERROR);
         }
     }

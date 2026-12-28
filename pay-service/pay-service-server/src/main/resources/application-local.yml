@@ -4,6 +4,10 @@ spring:
       enabled: true
       path: /h2-console
 
+app:
+  payment:
+    mock-callback-enabled: ${PAYMENT_MOCK_CALLBACK_ENABLED:true}
+
 springdoc:
   swagger-ui:
     persist-authorization: true
