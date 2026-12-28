@@ -1,4 +1,8 @@
 spring:
+  cloud:
+    nacos:
+      config:
+        enabled: false
   datasource:
     url: jdbc:mysql://127.0.0.1:3306/mall_trade?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
     driver-class-name: com.mysql.cj.jdbc.Driver

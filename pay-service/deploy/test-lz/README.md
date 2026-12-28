@@ -65,6 +65,11 @@ java -jar pay-service/pay-service-server/target/pay-service-server-1.0.0-SNAPSHO
 本地开发显式传入 `--spring.profiles.active=local`；原有 `mysql,nacos` 联调 profile
 仍可显式启用。测试资源固定使用 local/H2 并禁用 Nacos。
 
+配置统一通过 Spring Boot 的 application 系列文件加载，不再使用 bootstrap 文件或
+spring-cloud-starter-bootstrap。application.yml 只保留公共配置；application-local.yml
+提供本地 H2 和 JWT；application-test-lz.yml 集中定义测试 Nacos 的连接信息与必需的
+pay-service.yml 导入。部署时建议显式设置 SPRING_PROFILES_ACTIVE=test-lz。
+
 应用部署时保持 `USER_SERVICE_URL`、`PRODUCT_SERVICE_URL` 为空，通过 Nacos 发现上游服务；
 确认上游也注册到相同 namespace 和 Group。容器 IP 默认自动识别，特殊网络下可显式设置
 `NACOS_INSTANCE_IP`。测试环境禁止运行 classpath 中带 DROP 的 `schema.sql`，关闭 H2 控制台，

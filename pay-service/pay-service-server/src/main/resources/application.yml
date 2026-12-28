@@ -6,15 +6,6 @@ spring:
     name: pay-service
   profiles:
     default: test-lz
-  datasource:
-    url: jdbc:h2:mem:mall_trade;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:schema.sql
   cloud:
     loadbalancer:
       retry:
@@ -28,21 +19,9 @@ spring:
             url: ${USER_SERVICE_URL:}
           productFacade:
             url: ${PRODUCT_SERVICE_URL:}
-    nacos:
-      config:
-        enabled: true
-      discovery:
-        enabled: true
-        server-addr: ${NACOS_SERVER_ADDR:10.21.221.128:8848}
-        namespace: ${NACOS_NAMESPACE:220250946451}
-        group: ${NACOS_GROUP:LZU_LOCAL}
-        ip: ${NACOS_INSTANCE_IP:172.29.103.78}
-        username: ${NACOS_USERNAME:}
-        password: ${NACOS_PASSWORD:}
 
 app:
   jwt:
-    secret: ${LOCAL_JWT_SECRET:training-user-service-secret-key-32bytes!!}
     expire-minutes: 120
   payment:
     mock-callback-enabled: ${PAYMENT_MOCK_CALLBACK_ENABLED:false}
