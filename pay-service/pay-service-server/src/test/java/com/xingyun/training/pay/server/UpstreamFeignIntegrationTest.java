@@ -110,8 +110,8 @@ class UpstreamFeignIntegrationTest {
         BuyerInfo buyer = userAbilityProvider.getDefault().getBuyerInfo(23L, 100L);
         var productAbility = productAbilityProvider.getDefault();
         SkuInfo sku = productAbility.getSkus(List.of(11L)).get(11L);
-        productAbility.deductStock(11L, 2);
-        productAbility.restoreStock(11L, 2);
+        productAbility.deductStock(11L, 2, "ORD-TEST_11");
+        productAbility.restoreStock(11L, 2, "ORD-TEST_11");
 
         // Assert
         assertEquals(23L, buyer.getBuyerId());
@@ -127,6 +127,7 @@ class UpstreamFeignIntegrationTest {
         for (UpstreamRequest request : requests.subList(4, 6)) {
             assertEquals("POST", request.method());
             assertEquals(2, objectMapper.readTree(request.body()).get("quantity").intValue());
+            assertEquals(false, objectMapper.readTree(request.body()).has("deductRequestId"));
         }
     }
 
@@ -137,8 +138,8 @@ class UpstreamFeignIntegrationTest {
         var ability = productAbilityProvider.getDefault();
 
         // Act
-        BizException deduct = assertThrows(BizException.class, () -> ability.deductStock(12L, 1));
-        BizException restore = assertThrows(BizException.class, () -> ability.restoreStock(12L, 1));
+        BizException deduct = assertThrows(BizException.class, () -> ability.deductStock(12L, 1, "ORD-TEST_11"));
+        BizException restore = assertThrows(BizException.class, () -> ability.restoreStock(12L, 1, "ORD-TEST_11"));
 
         // Assert
         assertEquals(PayServiceErrorCode.INTERNAL_ERROR, deduct.getErrorCode());
@@ -234,8 +235,13 @@ class UpstreamFeignIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, authorization)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"items":[{"skuId":11,"quantity":2}]}
+                        {"items":[{"skuId":11,"quantity":1},{"skuId":11,"quantity":1}]}
                         """)), "orderNo");
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM order_item WHERE order_no = ?", Long.class, orderNo));
+        List<UpstreamRequest> deductions = REQUESTS.stream().filter(r -> r.path().endsWith("/deduct")).toList();
+        assertEquals(1, deductions.size());
+        assertEquals(2, objectMapper.readTree(deductions.getFirst().body()).get("quantity").intValue());
+        assertEquals(false, objectMapper.readTree(deductions.getFirst().body()).has("deductRequestId"));
         String paymentNo = responseNumber(startPayment(authorization, orderNo), "paymentNo");
         REQUESTS.clear();
 
@@ -282,6 +288,7 @@ class UpstreamFeignIntegrationTest {
         assertEquals("POST", restores.getFirst().method());
         assertEquals(authorization, restores.getFirst().authorization());
         assertEquals(2, objectMapper.readTree(restores.getFirst().body()).get("quantity").intValue());
+        assertEquals(false, objectMapper.readTree(restores.getFirst().body()).has("deductRequestId"));
     }
 
     private String buyerAuthorization(long accountId, long buyerId) {

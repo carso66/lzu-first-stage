@@ -17,9 +17,11 @@ java -jar pay-service/pay-service-server/target/pay-service-server-1.0.0-SNAPSHO
 
 Swagger：http://localhost:8083/swagger-ui.html
 
-六条买家接口通过 Swagger 的 **Authorize** 输入用户服务签发的 JWT。模拟回调默认关闭，本地联调可设置 `PAYMENT_MOCK_CALLBACK_ENABLED=true`，启用后该回调可直接调用。
+六条买家接口通过 Swagger 的 **Authorize** 输入用户服务签发的 JWT。`test-lz` 和 `local` 环境默认开启模拟成功回调，启用后该回调可直接调用；需要关闭时设置 `PAYMENT_MOCK_CALLBACK_ENABLED=false`。
 
-默认 `local` 使用内存 H2，控制台路径为 `/h2-console`。本地用户服务若通过 `LOCAL_JWT_SECRET` 更换签名密钥，支付服务使用相同的配置值。使用 MySQL 和 Nacos 时可启用 `mysql,nacos` profile。
+默认使用测试环境 `test-lz`，连接测试 Nacos 与 MySQL；先按 [测试环境部署说明](deploy/test-lz/README.md) 初始化数据库并发布 `pay-service.yml`。测试环境关闭自动建表和 H2 控制台，JWT 密钥必须与测试 User 服务一致。
+
+本地开发显式指定 `--spring.profiles.active=local`，使用内存 H2，控制台路径为 `/h2-console`。本地用户服务若通过 `LOCAL_JWT_SECRET` 更换签名密钥，支付服务使用相同的配置值。原有 MySQL 和 Nacos 联调可显式启用 `mysql,nacos` profile。
 
 ## 范围
 

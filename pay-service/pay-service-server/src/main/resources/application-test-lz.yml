@@ -1,0 +1,37 @@
+server:
+  address: 0.0.0.0
+
+spring:
+  config:
+    # 发布 pay-service.yml 后才能启动，不允许缺少远程配置时回退 H2。
+    import: "${PAY_CONFIG_IMPORT:nacos:pay-service.yml?group=${spring.cloud.nacos.discovery.group}&refreshEnabled=false}"
+  datasource:
+    url: ${PAY_DB_URL:}
+    username: ${PAY_DB_USERNAME:}
+    password: ${PAY_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: never
+  h2:
+    console:
+      enabled: false
+  cloud:
+    nacos:
+      config:
+        enabled: true
+      discovery:
+        enabled: true
+        server-addr: nacos.lanzhou-test-mid.svc.cluster.local:8848
+        namespace: test
+        group: DEFAULT_GROUP
+        # 留空时自动识别容器 IP，覆盖 application.yml 的本地联调 IP。
+        ip: ${NACOS_INSTANCE_IP:}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+
+app:
+  jwt:
+    secret: ${APP_JWT_SECRET}
+  payment:
+    mock-callback-enabled: ${PAYMENT_MOCK_CALLBACK_ENABLED:true}

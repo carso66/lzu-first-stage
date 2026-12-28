@@ -1,11 +1,13 @@
 spring:
   cloud:
     nacos:
+      config:
+        enabled: false
       discovery:
         enabled: true
-        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
-        namespace: ${NACOS_NAMESPACE:}
+        server-addr: ${NACOS_SERVER_ADDR:10.21.221.128:8848}
+        namespace: ${NACOS_NAMESPACE:220250946451}
         group: ${NACOS_GROUP:DEFAULT_GROUP}
-        ip: ${NACOS_INSTANCE_IP:}
+        ip: ${NACOS_INSTANCE_IP:172.29.103.114}
         username: ${NACOS_USERNAME:}
         password: ${NACOS_PASSWORD:}

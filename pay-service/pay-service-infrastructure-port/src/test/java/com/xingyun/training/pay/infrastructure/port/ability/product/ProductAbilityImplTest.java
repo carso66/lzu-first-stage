@@ -89,7 +89,7 @@ class ProductAbilityImplTest {
 
         // Act
         Map<Long, SkuInfo> result = ability.getSkus(empty);
-        BizException invalid = assertThrows(BizException.class, () -> ability.restoreStock(11L, 0));
+        BizException invalid = assertThrows(BizException.class, () -> ability.restoreStock(11L, 0, "ORD-TEST_11"));
 
         // Assert
         assertTrue(result.isEmpty());
@@ -158,8 +158,8 @@ class ProductAbilityImplTest {
         when(facade.restoreStock(11L, restore)).thenReturn(ok(true));
 
         // Act
-        ability.deductStock(11L, 2);
-        ability.restoreStock(11L, 2);
+        ability.deductStock(11L, 2, "ORD-TEST_11");
+        ability.restoreStock(11L, 2, "ORD-TEST_11");
 
         // Assert
         verify(facade).deductStock(11L, deduct);
@@ -173,7 +173,7 @@ class ProductAbilityImplTest {
         when(facade.deductStock(eq(11L), any())).thenThrow(httpError(409, "{\"code\":" + code + "}"));
 
         // Act
-        BizException error = assertThrows(BizException.class, () -> ability.deductStock(11L, 2));
+        BizException error = assertThrows(BizException.class, () -> ability.deductStock(11L, 2, "ORD-TEST_11"));
 
         // Assert
         assertEquals(expected, error.getErrorCode());
@@ -187,8 +187,8 @@ class ProductAbilityImplTest {
         when(facade.restoreStock(eq(12L), any())).thenThrow(httpError(503, "{}"));
 
         // Act
-        BizException rejected = assertThrows(BizException.class, () -> ability.restoreStock(11L, 2));
-        BizException unavailable = assertThrows(BizException.class, () -> ability.restoreStock(12L, 2));
+        BizException rejected = assertThrows(BizException.class, () -> ability.restoreStock(11L, 2, "ORD-TEST_11"));
+        BizException unavailable = assertThrows(BizException.class, () -> ability.restoreStock(12L, 2, "ORD-TEST_11"));
 
         // Assert
         assertEquals(PayServiceErrorCode.INTERNAL_ERROR, rejected.getErrorCode());
