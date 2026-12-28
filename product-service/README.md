@@ -59,6 +59,7 @@ Swagger：http://localhost:8082/swagger-ui.html
 ## 文档
 
 - [PRD](docs/PRD.md)
+- [test-lz 测试环境部署操作](docs/DEPLOY-TEST-LZ.md)
 
 ## W2 任务
 

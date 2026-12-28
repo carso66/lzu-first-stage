@@ -1,0 +1,19 @@
+# 参考 upstream/feat/user-service-deploy 的 bootstrap-test-lz.yml。
+# 激活 test-lz 后，在启动早期确定配置中心、注册中心的位置。
+spring:
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+        server-addr: nacos.lanzhou-test-mid.svc.cluster.local:8848
+        namespace: test
+        group: DEFAULT_GROUP
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+      config:
+        enabled: true
+        server-addr: ${spring.cloud.nacos.discovery.server-addr}
+        namespace: ${spring.cloud.nacos.discovery.namespace}
+        group: ${spring.cloud.nacos.discovery.group}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}

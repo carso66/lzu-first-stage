@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: product-service
+  cloud:
+    nacos:
+      config:
+        # 本地和原来的 nacos 联调配置只做服务发现，不读取远程配置。
+        enabled: false
