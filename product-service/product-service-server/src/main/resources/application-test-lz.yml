@@ -1,0 +1,33 @@
+server:
+  address: 0.0.0.0
+
+spring:
+  config:
+    # 在 application 阶段导入，使远程数据源配置覆盖 application.yml 的本地 H2 默认值。
+    # 不加 optional，要求部署前已经发布 product-service.yml。
+    import: "${PRODUCT_CONFIG_IMPORT:nacos:product-service.yml?group=${spring.cloud.nacos.discovery.group}&refreshEnabled=false}"
+  datasource:
+    # 远程 product-service.yml 应提供 datasource 的完整配置。
+    # 环境变量作为备用值，空 URL 可避免缺少配置时继续使用本地 H2 地址。
+    url: ${PRODUCT_DB_URL:}
+    username: ${PRODUCT_DB_USERNAME:}
+    password: ${PRODUCT_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      # 本地 schema.sql 包含 DROP TABLE，测试环境禁止自动运行。
+      mode: never
+  h2:
+    console:
+      enabled: false
+  cloud:
+    nacos:
+      discovery:
+        enabled: true
+      config:
+        enabled: true
+
+app:
+  jwt:
+    # 必须与测试环境 User 服务一致，由远程配置或部署环境变量提供。
+    secret: ${APP_JWT_SECRET}
