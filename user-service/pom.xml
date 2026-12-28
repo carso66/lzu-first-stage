@@ -37,6 +37,11 @@
         <lombok.version>1.18.34</lombok.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
+        <!--
+            spring-boot:run 通过 -pl user-service-server -am 执行时会先经过父模块和各库模块，
+            这些模块没有启动类，统一跳过；由 user-service-server 覆盖为 false。
+        -->
+        <spring-boot.run.skip>true</spring-boot.run.skip>
     </properties>
 
     <dependencyManagement>
