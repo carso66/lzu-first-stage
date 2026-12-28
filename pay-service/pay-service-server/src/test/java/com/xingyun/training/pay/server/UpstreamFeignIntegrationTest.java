@@ -127,7 +127,7 @@ class UpstreamFeignIntegrationTest {
         for (UpstreamRequest request : requests.subList(4, 6)) {
             assertEquals("POST", request.method());
             assertEquals(2, objectMapper.readTree(request.body()).get("quantity").intValue());
-            assertEquals(false, objectMapper.readTree(request.body()).has("deductRequestId"));
+            assertEquals("ORD-TEST_11", objectMapper.readTree(request.body()).get("deductRequestId").asText());
         }
     }
 
@@ -241,7 +241,7 @@ class UpstreamFeignIntegrationTest {
         List<UpstreamRequest> deductions = REQUESTS.stream().filter(r -> r.path().endsWith("/deduct")).toList();
         assertEquals(1, deductions.size());
         assertEquals(2, objectMapper.readTree(deductions.getFirst().body()).get("quantity").intValue());
-        assertEquals(false, objectMapper.readTree(deductions.getFirst().body()).has("deductRequestId"));
+        assertEquals(orderNo + "_11", objectMapper.readTree(deductions.getFirst().body()).get("deductRequestId").asText());
         String paymentNo = responseNumber(startPayment(authorization, orderNo), "paymentNo");
         REQUESTS.clear();
 
@@ -288,7 +288,7 @@ class UpstreamFeignIntegrationTest {
         assertEquals("POST", restores.getFirst().method());
         assertEquals(authorization, restores.getFirst().authorization());
         assertEquals(2, objectMapper.readTree(restores.getFirst().body()).get("quantity").intValue());
-        assertEquals(false, objectMapper.readTree(restores.getFirst().body()).has("deductRequestId"));
+        assertEquals(orderNo + "_11", objectMapper.readTree(restores.getFirst().body()).get("deductRequestId").asText());
     }
 
     private String buyerAuthorization(long accountId, long buyerId) {
