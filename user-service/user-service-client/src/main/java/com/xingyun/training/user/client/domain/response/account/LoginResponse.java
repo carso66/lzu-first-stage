@@ -14,7 +14,7 @@ public class LoginResponse {
     private String token;
     /** 账号 id */
     private Long accountId;
-    /** SELLER 对应卖家档案 ID，BUYER 沿用账号 ID。 */
+    /** SELLER 对应 sellerId，BUYER 对应 buyerId；仅有账号时为空。 */
     private Long userId;
     /** BUYER / SELLER */
     private String role;

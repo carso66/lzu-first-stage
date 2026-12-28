@@ -242,4 +242,25 @@ class Week1AcceptanceTest {
         assertEquals(expectedTotal, page.path("total").asLong(-1), page.toString());
         assertEquals(expectedTotal, page.path("list").size());
     }
+
+    @Test
+    void buyerLoginUsesProfileIdWhenAccountAndBuyerIdsDiffer() {
+        success(send(HttpMethod.POST, "/api/sellers/register", registration("seller"), null));
+        Map<String, Object> request = registration("buyer");
+        JsonNode buyer = success(send(HttpMethod.POST, "/api/buyers/register", request, null));
+        long accountId = buyer.required("accountId").asLong();
+        long buyerId = buyer.required("buyerId").asLong();
+        org.junit.jupiter.api.Assertions.assertNotEquals(accountId, buyerId);
+
+        JsonNode loggedIn = loginData(request);
+        String token = loggedIn.required("token").asText();
+        UserContext identity = tokenAbilityProvider.getDefault().parse(token);
+
+        assertEquals(accountId, loggedIn.required("accountId").asLong());
+        assertEquals(buyerId, loggedIn.required("userId").asLong());
+        assertEquals(accountId, identity.getAccountId());
+        assertEquals(buyerId, identity.getUserId());
+        JsonNode profile = success(get("/api/buyers/" + identity.getUserId(), token));
+        assertEquals(accountId, profile.required("accountId").asLong());
+    }
 }

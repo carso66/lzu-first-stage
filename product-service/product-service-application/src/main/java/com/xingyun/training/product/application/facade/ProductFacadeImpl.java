@@ -86,9 +86,9 @@ public class ProductFacadeImpl implements ProductFacade {
     }
 
     @Override
-    public ApiResponse<Void> onShelf(Long id) {
+    public ApiResponse<Boolean> onShelf(Long id) {
         productCmd.onShelf(id);
-        return ApiResponse.success();
+        return ApiResponse.success(true);
     }
 
     @Override
