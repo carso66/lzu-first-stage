@@ -1,3 +1,4 @@
+-- 仅供空库或可丢弃的本地 H2 初始化；包含 DROP TABLE，不能用于保留数据的升级。
 DROP TABLE IF EXISTS payment;
 DROP TABLE IF EXISTS order_item;
 DROP TABLE IF EXISTS orders;
@@ -23,6 +24,7 @@ CREATE TABLE order_item (
     price BIGINT NOT NULL,
     quantity INT NOT NULL,
     amount BIGINT NOT NULL,
+    deduct_request_id VARCHAR(128),
     created_at BIGINT,
     updated_at BIGINT,
     version INT DEFAULT 0

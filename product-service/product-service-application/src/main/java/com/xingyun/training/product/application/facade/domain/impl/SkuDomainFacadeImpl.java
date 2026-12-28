@@ -29,4 +29,12 @@ public class SkuDomainFacadeImpl implements SkuDomainFacade {
         // 命令层先用 getById 区分不存在的 SKU，扣减是否成功以数据库条件更新为准。
         return skuRepository.deductStock(skuId, quantity);
     }
+
+    @Override
+    public void restoreStock(Long skuId, int quantity) {
+        ProductDomainService.validateDeductQuantity(quantity);
+        if (!skuRepository.restoreStock(skuId, quantity)) {
+            throw new BizException(ErrorCode.STOCK_RESTORE_OVERFLOW);
+        }
+    }
 }
