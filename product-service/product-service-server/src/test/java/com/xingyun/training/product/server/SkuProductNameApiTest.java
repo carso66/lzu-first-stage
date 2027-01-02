@@ -71,4 +71,29 @@ class SkuProductNameApiTest {
                 .andExpect(jsonPath("$.data.stock").value(10))
                 .andExpect(jsonPath("$.data.status").value(1));
     }
+
+    @Test
+    void getSkuShouldReturnUnsellableStatusWhenProductOffShelf() throws Exception {
+        Product product = new Product();
+        product.setName("下架商品");
+        product.setCategoryId(10L);
+        product.setStatus(ProductStatus.OFF);
+        product = productRepository.save(product);
+
+        Sku sku = new Sku();
+        sku.setProductId(product.getId());
+        sku.setSpec("标准版");
+        sku.setPrice(100L);
+        sku.setStock(10);
+        sku.setStatus(1);
+        sku = skuRepository.save(sku);
+
+        String token = tokenService.issue(new LoginUser(100L, 200L, "BUYER", "buyer"));
+
+        mockMvc.perform(get("/internal/skus/" + sku.getId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value(0));
+    }
 }

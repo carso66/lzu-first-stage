@@ -1,4 +1,4 @@
-# 【技术方案】第一阶段训练 商品服务 V1.0
+# 【技术方案】第一阶段训练 商品服务 V1.3
 
 ## 文档变更日志
 
@@ -6,6 +6,8 @@
 |---|---|---|---|
 | 2026-11-28 | 1.0.0 | 训练项目组 | 初始化 |
 | 2026-12-15 | 1.1.0 | 学员 | S1 需求评审：补类目防成环、条件更新防超卖、跨服务卖家校验、商品发布时序图 |
+| 2026-12-25 | 1.2.0 | 学员 | 三服务联调对齐：新增 restore 接口、SkuResponse.productName、sku_deduct_record 表、/internal/** 鉴权、4203 错误码；修复 deduct 卖家鉴权（详见 §15） |
+| 2026-12-30 | 1.3.0 | 学员 | 修复下架商品仍可下单/扣减：内部 getSku 返回可售状态（product.status=ON 且 sku.status=1 才为 1），扣减库存同样校验可售状态，下架/草稿不可售不可扣减 |
 
 
 ## 1. 术语
@@ -77,6 +79,8 @@ flowchart TD
 - AttributeTemplate.skuDimension：1 规格维度、0 非规格；requiredFlag：1 必填、0 非必填。
 - Product.status：DRAFT 草稿 / ON 已上架 / OFF 已下架。
 - Sku.status：1 启用、0 禁用。
+- 内部 getSku 返回的 SkuResponse.status 为「可售状态」：仅当所属商品 status=ON 且 SKU status=1 时为 1，否则为 0（商品下架/草稿或 SKU 禁用均不可售），交易侧据此拒绝下单。
+- 内部 deductStock 扣减库存同样校验可售状态：商品下架/草稿或 SKU 禁用时直接 SKU_NOT_FOUND(4201)，不扣减。
 
 ## 5. 表结构
 
@@ -384,3 +388,56 @@ sequenceDiagram
 | ⑪ | 入口与全测 | 拆 `*Controller` + `FacadeImpl(@Service)` + 10 抢 1 |
 
 验收：`mvn -f product-service/pom.xml clean test` 全绿；Swagger/curl 可完成「运营建类目树 → 配属性模板 → 卖家发布商品 → 上架 → 交易侧查规格/扣库存」，10 线程抢 1 件仅 1 成功。
+
+---
+
+## 15. 三服务联调对齐修改（跨服务落地）
+
+> 本块记录与 pay-service / user-service 联调对齐后，product-service 相对 V1.1 的新增与修改（依据三服务联调已拍板决策 Q3、Q6/N2、N3/N4/N6）。范围仅限「交易支撑内部接口」与鉴权，商品域对外 `/api/**` 契约不变。
+
+### 15.1 新增
+
+| 类别 | 内容 |
+|---|---|
+| 接口 | `POST /internal/skus/{skuId}/restore`：回补库存（`stock = stock + qty`），兼卖家手动补库存 |
+| 字段 | `SkuResponse` 新增 `productName`（String，商品名，取自 `Product.name`），`getSku` 联查回填 |
+| 表 | `sku_deduct_record` 扣减记录表（支撑 restore 幂等）+ 唯一索引 `uk_deduct_request_id` |
+| 鉴权 | `InternalRoleInterceptor`：`/internal/**` 仅允许 `BUYER` 或 `SELLER`；restore 对 BUYER 校验扣减记录归属 |
+| 错误码 | `4203 DEDUCT_RECORD_NOT_FOUND`（扣减记录不存在） |
+
+### 15.2 修改
+
+| 类别 | 内容 |
+|---|---|
+| deduct 语义 | 带 `deductRequestId` = 买家下单扣库存（写扣减记录，供 restore 幂等回补）；不带 = 卖家手动扣库存 |
+| deduct 鉴权 | 无 `deductRequestId` 分支补 `SellerRoleGuard.assertSeller()`（修复 BUYER 可任意扣库存的越权缺陷，落实「卖家写操作验 `role==SELLER`」） |
+| 表结构 | `schema.sql` 由 4 张表 → 5 张表（新增 `sku_deduct_record`） |
+| 错误码表 | 新增 `4203 DEDUCT_RECORD_NOT_FOUND`（HTTP 映射 404） |
+
+### 15.3 交易支撑内部接口契约（对齐后）
+
+| 方法 | 路径 | 请求体 | 鉴权 |
+|---|---|---|---|
+| GET | /internal/skus/{skuId} | — | 登录 + BUYER/SELLER |
+| POST | /internal/skus/{skuId}/deduct | `{quantity≥1, deductRequestId?}` | 带 deductRequestId 需 BUYER；不带需 SELLER |
+| POST | /internal/skus/{skuId}/restore | `{quantity≥1, deductRequestId?}` | 带 deductRequestId 需 BUYER 且校验归属；不带需 SELLER |
+
+### 15.4 restore 幂等机制
+
+- 买家补偿路径（带 `deductRequestId`）：`sku_deduct_record` 唯一索引 `uk_deduct_request_id` 保证同一 `deductRequestId` 仅一条记录；restore 先按 `deductRequestId` 查记录（不存在抛 `4203`），记录状态 `DEDUCTED → RESTORED` 用条件更新（`WHERE deduct_request_id=? AND status='DEDUCTED'`），影响行数为 0（已 RESTORED）直接幂等返回，库存不重复加。
+- 卖家手动补库存路径（不带 `deductRequestId`）：直接 `stock = stock + qty`，不写扣减记录。
+
+### 15.5 sku_deduct_record 表结构
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | bigint | 主键，自增 |
+| deduct_request_id | varchar(128) | 扣减请求编号，唯一 |
+| sku_id | bigint | SKU id |
+| quantity | int | 扣减数量 |
+| buyer_id | bigint | 买家 id（卖家路径为空） |
+| account_id | bigint | 账号 id（卖家路径为空） |
+| status | varchar(16) | DEDUCTED / RESTORED |
+| created_at / updated_at | bigint | 时间 |
+
+索引：`uk_deduct_request_id(deduct_request_id)`（唯一）。

@@ -3,8 +3,11 @@ package com.xingyun.training.product.server;
 import com.xingyun.training.product.application.facade.domain.SkuDomainFacade;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
+import com.xingyun.training.product.domain.aggregate.product.repository.ProductRepository;
 import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
+import com.xingyun.training.product.domain.aggregate.product.root.Product;
 import com.xingyun.training.product.infrastructure.port.rpc.user.UserProxy;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,11 +40,20 @@ class SkuStockConcurrencyTest {
     @Autowired
     private SkuDomainFacade skuDomainFacade;
 
+    @Autowired
+    private ProductRepository productRepository;
+
     @Test
     void tenThreadsRaceForLastStock() throws Exception {
         // Arrange：库存仅 1 件
+        Product product = new Product();
+        product.setName("并发测试商品");
+        product.setCategoryId(1L);
+        product.setStatus(ProductStatus.ON);
+        product = productRepository.save(product);
+
         Sku sku = new Sku();
-        sku.setProductId(1L);
+        sku.setProductId(product.getId());
         sku.setSpec("256G 黑");
         sku.setPrice(699900L);
         sku.setStock(1);

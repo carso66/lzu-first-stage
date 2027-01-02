@@ -2,6 +2,7 @@ package com.xingyun.training.product.infrastructure.db.repository;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
@@ -55,6 +56,11 @@ public class SkuRepositoryImpl implements SkuRepository {
             ProductPO product = productMapper.selectById(sku.getProductId());
             if (product != null) {
                 sku.setProductName(product.getName());
+            }
+            // 内部 getSku 返回「可售状态」：仅当所属商品已上架(ON) 且 SKU 启用(status=1) 才为 1。
+            // 商品下架/草稿（product.status != ON）时置 0，交易侧据此拒绝下单。
+            if (product == null || !ProductStatus.ON.name().equals(product.getStatus())) {
+                sku.setStatus(0);
             }
         }
         return Optional.of(sku);

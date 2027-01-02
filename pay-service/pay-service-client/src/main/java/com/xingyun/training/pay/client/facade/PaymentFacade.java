@@ -2,7 +2,7 @@ package com.xingyun.training.pay.client.facade;
 
 import com.xingyun.training.pay.client.request.CreatePaymentRequest;
 import com.xingyun.training.pay.client.response.PaymentResponse;
-import com.xingyun.training.pay.common.api.ApiResponse;
+import com.xingyun.training.pay.common.domain.response.ApiResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

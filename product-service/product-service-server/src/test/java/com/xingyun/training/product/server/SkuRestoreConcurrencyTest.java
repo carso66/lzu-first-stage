@@ -6,10 +6,13 @@ import com.xingyun.training.product.client.request.StockDeductRequest;
 import com.xingyun.training.product.client.request.StockRestoreRequest;
 import com.xingyun.training.product.common.exception.BizException;
 import com.xingyun.training.product.common.exception.ProductServiceErrorCode;
+import com.xingyun.training.product.common.enums.product.ProductStatus;
 import com.xingyun.training.product.common.model.LoginUser;
 import com.xingyun.training.product.domain.aggregate.product.entity.Sku;
 import com.xingyun.training.product.domain.aggregate.product.entity.SkuDeductRecord;
+import com.xingyun.training.product.domain.aggregate.product.repository.ProductRepository;
 import com.xingyun.training.product.domain.aggregate.product.repository.SkuRepository;
+import com.xingyun.training.product.domain.aggregate.product.root.Product;
 import com.xingyun.training.product.infrastructure.port.rpc.user.UserProxy;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +46,9 @@ class SkuRestoreConcurrencyTest {
 
     @Autowired
     private SkuCmdFacade skuCmdFacade;
+
+    @Autowired
+    private ProductRepository productRepository;
 
     @AfterEach
     void clearContext() {
@@ -198,8 +204,14 @@ class SkuRestoreConcurrencyTest {
     }
 
     private Sku createSku(int stock) {
+        Product product = new Product();
+        product.setName("restore-" + UUID.randomUUID());
+        product.setCategoryId(9000L);
+        product.setStatus(ProductStatus.ON);
+        product = productRepository.save(product);
+
         Sku sku = new Sku();
-        sku.setProductId(9000L);
+        sku.setProductId(product.getId());
         sku.setSpec("restore-" + UUID.randomUUID());
         sku.setPrice(100L);
         sku.setStock(stock);

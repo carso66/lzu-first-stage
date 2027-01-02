@@ -1,4 +1,4 @@
-# 【技术方案】第一阶段训练 支付服务（下单 + 支付）V1.2
+# 【技术方案】第一阶段训练 支付服务（下单 + 支付）V1.3
 
 > 配套决策工作台：[AIGENTS1.md](./AIGENTS1.md)。本文所有结论均来自已拍板决策（`AIGENTS1.md` §3 与 `三服务联调/三服务联调AGENTS.md` §6），需求依据可追溯；上游契约中 product-service 侧能力（`productName` 字段、`restore` 接口、`/internal/**` 鉴权）已实现并经审查验证通过（product 自身 TECH/PRD 文档待补，不影响 pay 落地）。
 
@@ -9,6 +9,7 @@
 | 2026-12-23 | 1.0.0 | 学员 | S2 技术方案初版：领域模型、双状态机、表结构、下单/支付时序、四大核心技术、11 步作业边界 |
 | 2026-12-24 | 1.1.0 | 学员 | 回写 17 条已拍板决策（Q1–Q11 + N1–N6）：单号生成、快照拼接、扣库存抛异常语义、回补接口、错误码 HTTP 翻译、买家身份/越权、幂等键；清除全部 `【待决策·Qx】` 标记 |
 | 2026-12-25 | 1.2.0 | 学员 | 依据 product-service 代码审查结论，将上游 product 侧能力标注由「待实现/待回写 product TECH」更新为「已实现并验证通过」（restore 含幂等、productName、/internal/** 鉴权、卖家写操作验 SELLER）；§8.1 明确 pay 取 productName+spec 拼接快照 |
+| 2026-12-27 | 1.3.0 | 学员 | 统一调用链口径（Ability 归 CmdFacade、DomainFacade=单聚合）；补 DomainFacade 方法集、Repository 条件更新签名、MybatisPlusConfig、ProductAbility deductRequestId/restoreStock、SkuInfo.spec；修正 §6 时序图与 §8.3/§8.4/§14 与此一致 |
 
 ---
 
@@ -131,7 +132,7 @@ stateDiagram-v2
 
 - 订单仅允许 `CREATED → PAID`、`CREATED → CANCELLED`；`PAID` / `CANCELLED` 为终态，禁止反向或二次流转。
 - 支付仅允许 `INIT → SUCCESS`、`INIT → FAILED`；`FAILED` 禁止逆转为 `SUCCESS`。
-- 非法流转一律由静态 `OrderDomainService` / `PaymentDomainService` 抛 `BizException(ErrorCode.INVALID_STATUS=5104)`，映射 HTTP 409。
+- 非法流转一律由静态 `OrderDomainService` / `PaymentDomainService` 抛 `BizException(PayServiceErrorCode.INVALID_STATUS=5104)`，映射 HTTP 409。
 - `PaymentStatus.FAILED` 本期仅预留枚举、不实际触达（接口全集无 mock-fail）；`mock-success` 遇 `FAILED` 抛 `INVALID_STATUS(5104)`→409。
 
 ---
@@ -198,31 +199,35 @@ sequenceDiagram
     participant CF as OrderCmdFacadeImpl
     participant U as UserAbility/UserProxy
     participant P as ProductAbility/ProductProxy
+    participant DF as OrderDomainFacade
     participant R as OrderRepository
 
     B->>C: POST /api/orders (Bearer Token + items)
     C->>F: create(request)
-    F->>CF: createOrder(buyerId, request)
-    Note over CF: buyerId = token userId；入口校验 role==BUYER，否则 403
+    F->>CF: create(request)
+    Note over CF: buyerId = UserContext.get().getUserId()；入口校验 role==BUYER，否则 403
     Note over CF,P: Feign RequestInterceptor 透传 Authorization Header
     CF->>U: getBuyer(buyerId)
     alt 买家不存在(404) 或 status != 1(403)
         U-->>CF: 抛 FeignException（下游 404/403）
         CF-->>B: 按 HTTP 翻译 404/403（未扣库存，无脏数据）
     else 买家启用
-        CF->>P: getSku(skuId)（逐 SKU 校验在架 + 服务端计价 + 组装快照 productName=「商品名+规格」）
-        CF->>P: deductStock(skuId, qty)（逐 SKU 条件更新；失败抛 4201/4202，按 HTTP 翻译）
+        loop 每个 item（deductRequestId = orderNo-skuId，逐 SKU 唯一）
+            CF->>P: getSku(skuId)（校验在架 + 服务端计价 + 组装快照 productName+spec）
+            CF->>P: deductStock(skuId, qty, deductRequestId)（条件更新；失败按 HTTP 翻译）
+        end
         alt 任一扣减失败
-            Note over CF: 回补已成功扣减的 SKU（restore）
-            P-->>B: 409 STOCK_NOT_ENOUGH(5102)
+            Note over CF: 回补已成功扣减的 SKU（restoreStock(skuId, qty, deductRequestId)）
+            CF-->>B: 409 STOCK_NOT_ENOUGH(5102)
         else 扣库存成功（mall_product 已 COMMIT）
-            Note over CF,R: 本地 @Transactional 落 orders + order_item
-            CF->>R: save(order)
+            Note over CF: 本地 @Transactional 落 orders + order_item
+            CF->>DF: createOrder(order)
+            DF->>R: save(order)（级联保存 items）
             alt 落单成功
                 R-->>B: 200 OrderResponse(CREATED)
             else 落单抛异常
                 Note over CF,R: 本地事务回滚，但商品库库存已扣减
-                CF->>P: restore(skuId, qty) 回补库存（失败则 ERROR 告警）
+                CF->>P: restoreStock(skuId, qty, deductRequestId) 回补（失败则 ERROR 告警）
                 CF-->>B: 500 下单失败
             end
         end
@@ -238,20 +243,23 @@ sequenceDiagram
     participant C as PaymentController
     participant F as PaymentFacadeImpl
     participant CF as PaymentCmdFacadeImpl
+    participant ODF as OrderDomainFacade
+    participant DF as PaymentDomainFacade
     participant R as PaymentRepository
 
     B->>C: POST /api/payments (orderNo, channel)
     C->>F: create(request)
-    F->>CF: createPayment(request)
-    CF->>R: findByOrderNo(orderNo)
+    F->>CF: create(request)
+    CF->>ODF: getOrder(orderNo)（校验订单存在且 CREATED，否则 404/409）
+    CF->>DF: createPayment(orderNo, order.amount)
+    DF->>R: findByOrderNo(orderNo)
     alt 已存在 INIT 单
-        CF-->>B: 200 复用同一 paymentNo
+        DF-->>B: 200 复用同一 paymentNo
     else 已存在 SUCCESS 单
-        CF-->>B: 409 DUPLICATE_PAY(5103)
+        DF-->>B: 409 DUPLICATE_PAY(5103)
     else 无支付单
-        Note over CF: 校验订单存在且 CREATED，否则 404/409
-        CF->>R: save(payment)（uk_payment_order 兜底，DuplicateKey 转 409）
-        CF-->>B: 200 PaymentResponse(INIT)
+        DF->>R: save(payment)（uk_payment_order 兜底，DuplicateKey 转 409）
+        DF-->>B: 200 PaymentResponse(INIT)
     end
 ```
 
@@ -263,25 +271,24 @@ sequenceDiagram
     actor C as 调用方(模拟渠道回调)
     participant F as PaymentFacadeImpl
     participant CF as PaymentCmdFacadeImpl
+    participant DF as PaymentDomainFacade
+    participant ODF as OrderDomainFacade
     participant R as PaymentRepository
 
     C->>F: POST /api/payments/{paymentNo}/mock-success
     F->>CF: mockSuccess(paymentNo)
-    CF->>R: findByPaymentNo(paymentNo)
+    CF->>DF: getPayment(paymentNo)
     alt 支付单不存在
-        CF-->>C: 404 PAYMENT_NOT_FOUND(5101)
+        DF-->>C: 404 PAYMENT_NOT_FOUND(5101)
     else 已 SUCCESS
-        CF-->>C: 200 幂等返回 SUCCESS
+        DF-->>C: 200 幂等返回 SUCCESS
     else 已 FAILED
-        CF-->>C: 409 INVALID_STATUS(5104)
+        DF-->>C: 409 INVALID_STATUS(5104)
     else INIT
-        Note over CF,R: 条件更新 UPDATE payment SET status='SUCCESS' WHERE payment_no=? AND status='INIT'
-        alt 影响行数 == 1
-            Note over CF: 本地事务内同步将订单 CREATED -> PAID
-            CF-->>C: 200 SUCCESS（订单已 PAID）
-        else 影响行数 == 0
-            CF-->>C: 200 幂等返回（已被并发更新为 SUCCESS）
-        end
+        CF->>ODF: getOrder(payment.orderNo)（校验订单存在且 CREATED）
+        CF->>ODF: markPaid(orderNo)（条件更新 CREATED→PAID）
+        CF->>DF: markSuccess(paymentNo)（条件更新 INIT→SUCCESS）
+        CF-->>C: 200 SUCCESS（订单已 PAID）
     end
 ```
 
@@ -309,7 +316,7 @@ sequenceDiagram
 
 - `CreateOrderRequest` 只接收 `skuId` 与 `quantity >= 1`（明细至少 1 项），**不接收任何金额字段**。
 - `OrderCmdFacadeImpl` 经 `ProductAbility.getSku(skuId)` 获取在架 `SkuInfo`（校验存在且上架，否则 400/404），按 `itemAmount = sku.price × quantity`（Long 分）累加 `totalAmount`，把 `productName`（快照）与成交单价 `sku.price` 写入 `OrderItem`。
-- **快照 `productName` = 「商品名 + 规格」单字段拼接**：pay 取 `getSku` 返回的 `productName`（商品名，product 侧新增字段，取自 `Product.name`）+ `spec`（规格，现有字段）拼接写入，不改 pay 表结构、不新增字段（见 §8.4 上游契约）。
+- **快照 `productName` = 「商品名 + 规格」单字段拼接**：pay 经 `ProductAbility.getSku` 取 `SkuInfo`（含 `productName` 与 `spec` 两个字段，`spec` 为 SkuInfo 值对象字段，pay 表结构不变），由 `OrderCmdFacadeImpl` 拼接 `productName + spec` 写入 `OrderItem.productName`。注意：**快照拼接是 CmdFacade 的 enrich 动作（非 DomainService 纯函数）**。
 - 订单详情只读快照，不回查商品最新价。
 
 ### 8.2 支付幂等三层防线
@@ -327,15 +334,15 @@ sequenceDiagram
 
 - **为什么本地 `@Transactional` 回滚不了远程扣库存**：`@Transactional` 只绑定本地数据源 `mall_trade`；`ProductProxy.deductStock` 经 HTTP 返回成功时，`product-service` 的 `mall_product` 事务已 COMMIT，本地回滚对远端无效。
 - **扣库存为抛异常语义**：product `deductStock` 条件更新影响行数为 0 时抛 `4202 STOCK_NOT_ENOUGH`、SKU 不存在抛 `4201 SKU_NOT_FOUND`；pay 侧按下游 HTTP 状态码翻译（404→`NOT_FOUND`、409→`STOCK_NOT_ENOUGH(5102)`），见 §8.4 / §9。
-- **处理方案（先扣后落 + 逐 SKU 回补）**：先扣库存再落单；`try { orderDomainFacade.save(order); } catch (Exception e)` 捕获落单异常，立即调用 `ProductProxy.restore(skuId, qty)` 回补库存（补偿也失败则打 `ERROR` 告警日志并向上抛异常，绝不静默吞掉）。多 SKU 逐 SKU 扣减，任一扣减失败即回补「已成功扣减」的 SKU。
+- **处理方案（先扣后落 + 逐 SKU 回补）**：先扣库存再落单；`try { orderDomainFacade.createOrder(order); } catch (Exception e)` 捕获落单异常，立即调用 `ProductProxy.restore(skuId, qty)` 回补库存（补偿也失败则打 `ERROR` 告警日志并向上抛异常，绝不静默吞掉）。多 SKU 逐 SKU 扣减，任一扣减失败即回补「已成功扣减」的 SKU。`deductRequestId = orderNo-skuId`（逐 SKU 唯一），不得全单复用 orderNo，否则命中 product `uk_deduct_request_id` 唯一索引。
 - **回补接口**：product 新增内部接口 `POST /internal/skus/{skuId}/restore`（条件更新 `stock = stock + qty`，兼卖家手动补库存），请求体加可选 `deductRequestId` 做轻量幂等（product 侧扣减记录表 `status: DEDUCTED→RESTORED`，防补偿重试多加库存）；这是 pay 补偿的落点，product 侧已实现并经审查验证通过（product 自身 TECH/PRD 文档待补）。
 
 ### 8.4 跨服务调用与 Feign Token 透传
 
-- 调用链：`OrderCmdFacadeImpl → OrderDomainFacade → UserAbility/ProductAbility → infrastructure-port(UserProxy/ProductProxy) → OpenFeign(带 RequestInterceptor 透传 Authorization) → user-service(GET /api/buyers/{buyerId}) / product-service(GET /internal/skus/{skuId}、POST /internal/skus/{skuId}/deduct、POST /internal/skus/{skuId}/restore)`。
+- 调用链（唯一口径）：`OrderCmdFacadeImpl → {UserAbility/ProductAbility（跨服务，只在 CmdFacade 调）+ OrderDomainFacade（单聚合）} → infrastructure-port(UserProxy/ProductProxy) → OpenFeign(带 RequestInterceptor 透传 Authorization) → user-service(GET /api/buyers/{buyerId}) / product-service(GET /internal/skus/{skuId}、POST /internal/skus/{skuId}/deduct、POST /internal/skus/{skuId}/restore)`；`OrderDomainFacade → {OrderDomainService（静态纯函数）+ OrderRepository}`。**DomainFacade 不直接调 Ability**（DomainFacade=单聚合原子能力组合；跨聚合/跨服务协作上收 CmdFacadeImpl 编排）。
 - `infrastructure-port` 定义 `FeignAuthInterceptor implements RequestInterceptor`，从 `RequestContextHolder` 读当前 `Authorization`，非空写入下游请求头；不透传会导致上游 401。
 - **买家身份与越权**：`buyerId = token userId`（`role=BUYER` 时 `userId` 即买家表 id），下单/查询入口必须校验 `role==BUYER`（非 BUYER 抛 `FORBIDDEN(403)`）；订单详情/取消必须校验订单 `buyerId == 当前 userId`，越权抛 403/404。
-- **下游错误翻译**：OpenFeign 对下游非 2xx 抛 `FeignException`，pay 在 `UserAbilityImpl`/`ProductAbilityImpl`（或统一 `ErrorDecoder`）**按 HTTP 状态码**翻译为 pay 自身 `ErrorCode`，不解析、不修改下游业务数字码（见 §9 总表）。
+- **下游错误翻译**：OpenFeign 对下游非 2xx 抛 `FeignException`，pay 在 `UserAbilityImpl`/`ProductAbilityImpl`（或统一 `ErrorDecoder`）**按 HTTP 状态码**翻译为 pay 自身 `PayServiceErrorCode`，不解析、不修改下游业务数字码（见 §9 总表）。
 - **上游契约依赖（product 侧已实现并验证通过）**：① `getSku` 的 `SkuResponse` 新增 `productName` 字段（供快照拼接）；② 新增内部接口 `restore`（回补/补库存）。二者均已由用户拍板，product 侧已落地（product 自身 TECH/PRD 文档待补）。
 
 ### 8.5 已拍板决策速览（详见 [AIGENTS1.md](./AIGENTS1.md) §3 与三服务联调方案 §6）
@@ -360,7 +367,7 @@ sequenceDiagram
 
 ## 9. 错误码
 
-错误码统一收口在 `common/api/ErrorCode`（与骨架一致，**保持不变**）：
+错误码统一收口在 `common/exception/PayServiceErrorCode`（与骨架一致，**保持不变**）：
 
 | 枚举常量 | code | 说明 |
 |---|---|---|
@@ -379,7 +386,7 @@ sequenceDiagram
 
 业务码 → HTTP 状态映射（由 `GlobalExceptionHandler` 统一转换，与骨架一致）：
 
-| HTTP | 对应 ErrorCode |
+| HTTP | 对应 PayServiceErrorCode |
 |---|---|
 | 400 | PARAM_ERROR(400)、`MethodArgumentNotValidException` |
 | 401 | `TokenInterceptor` 直接拦截（无 Bearer Token 或 JWT 过期） |
@@ -408,7 +415,7 @@ sequenceDiagram
 |---|---|---|
 | 0 枚举/工具 | `OrderStatus`/`PaymentStatus` 的 `from(...)` 正常/非法值 | 纯 JUnit 5，非法值抛精确 `BizException` |
 | 1 Converter | `Domain ↔ PO`、`Domain → DTO/Response` | 纯 JUnit 5 直接调 `INSTANCE`，严禁 Mock，目标 100% |
-| 2 DomainService | 计价、快照、状态校验、幂等键 | 纯 JUnit 5 `assertThrows` 精确断言 ErrorCode |
+| 2 DomainService | 计价、快照、状态校验、幂等键 | 纯 JUnit 5 `assertThrows` 精确断言 PayServiceErrorCode |
 | 3 Repository/编排 | `Consumer` 局部更新、分支流向与副作用阻断 | JUnit 5 + Mockito（不启 Spring），`verify(...)` / `verify(..., never())` |
 | 4 集成 | Bean 装配、多表 `@Transactional` 回滚、唯一索引 409、Token 拦截 | `@SpringBootTest` + H2，严禁 Mock 数据库 |
 
@@ -455,11 +462,11 @@ sequenceDiagram
 ```text
 pay-service
 ├── pay-service-client           client/facade(OrderFacade、PaymentFacade) + client/request + client/response
-├── pay-service-common           common/api(ApiResponse、PageResult、ErrorCode)、common/model(OrderStatus、PaymentStatus、LoginUser)、common/exception(BizException)
-├── pay-service-domain           model/order(Order、OrderItem)、model/payment(Payment)、valueobject(BuyerInfo、SkuInfo)、repository(OrderRepository、PaymentRepository)、ability/user、ability/product、service(静态 DomainService)
-├── pay-service-application      controller、facade/{cmd,query,domain,impl}、converter、ability(AbilityProvider)、security(TokenInterceptor、UserContext)、config(GlobalExceptionHandler、WebMvcConfig)
-├── pay-service-infrastructure   db/{entity(PO)、mapper、converter(POConverter)、repository(RepositoryImpl)}、config
-├── pay-service-infrastructure-port  ability/user(UserAbilityImpl)、ability/product(ProductAbilityImpl)、rpc(UserProxy、ProductProxy、Feign RequestInterceptor)
+├── pay-service-common           common/domain/response(ApiResponse)、common/model(LoginUser)、common/domain/dto(PageResult)、common/domain/constants(PageConstants)、common/enums/order(OrderStatus)、common/enums/payment(PaymentStatus)、common/exception(PayServiceErrorCode、BizException)
+├── pay-service-domain           aggregate/order/{root(Order)、entity(OrderItem)、valueobject(BuyerInfo、SkuInfo)、repository(OrderRepository)}、aggregate/payment/{root(Payment)、repository(PaymentRepository)}、ability/{user、product}、service(TokenService、静态 DomainService)
+├── pay-service-application      controller、facade/cmd(接口)+facade/cmd/impl、facade/query(接口)+facade/query/impl、facade/domain(接口)+facade/domain/impl、facade/impl/<聚合>(对外 @Service FacadeImpl)、converter(XxxConverter/XxxRequestConverter/XxxVOConverter)、domain/request|response(VO)、security(TokenInterceptor、UserContext)、config(GlobalExceptionHandler、WebMvcConfig)
+├── pay-service-infrastructure   db/{entity(PO)、mapper、converter(POConverter)、repository(RepositoryImpl)}、security(JwtTokenService)、config
+├── pay-service-infrastructure-port  ability/{user(UserAbilityImpl)、product(ProductAbilityImpl)}、rpc(UserProxy、ProductProxy、Feign RequestInterceptor)
 └── pay-service-server           启动类 + application*.yml + schema.sql
 ```
 
@@ -467,22 +474,22 @@ pay-service
 
 ## 14. 第三周作业边界（11 步标准开发顺序）
 
-已给（骨架，保持不变）：7 个 Maven 子模块、8083 端口、`schema.sql` 3 张表、`ErrorCode(5001/5101–5104)`、`OrderStatus`/`PaymentStatus`、`OrderFacade`(4)/`PaymentFacade`(3) 与 Request/Response、`Order`/`OrderItem`/`Payment`、`OrderRepository`/`PaymentRepository`、`UserAbility`/`ProductAbility`、`BuyerInfo`/`SkuInfo`、`TokenInterceptor`/`UserContext`/`GlobalExceptionHandler`/`WebMvcConfig`、`JwtTokenService`。
+已给（骨架，保持不变）：7 个 Maven 子模块、8083 端口、`schema.sql` 3 张表、`PayServiceErrorCode(5001/5101–5104)`、`OrderStatus`/`PaymentStatus`、`OrderFacade`(4)/`PaymentFacade`(3) 与 Request/Response、`Order`/`OrderItem`/`Payment`、`OrderRepository`/`PaymentRepository`、`UserAbility`/`ProductAbility`、`BuyerInfo`/`SkuInfo`、`TokenInterceptor`/`UserContext`/`GlobalExceptionHandler`/`WebMvcConfig`、`TokenService`/`JwtTokenService`。
 
 待补（严格按 11 步「先定义、后实现」）：
 
 | 步 | 模块 | 内容 |
 |---|---|---|
-| ① | common & domain | 补常量类与规范枚举 `from(...)`（非法值抛异常）；静态 `OrderDomainService`/`PaymentDomainService`（计价、快照、状态校验、幂等键） |
+| ① | common & domain | 常量类与规范枚举 `from(...)` 已补（会话1 ✅）；新增静态 `OrderDomainService`（`calcItemAmount(long,int)→long`/`calcOrderAmount(List<OrderItem>)→long`/`assertCanPay(Order)`/`assertCanCancel(Order)`）+ `PaymentDomainService`（`assertCanMockSuccess(Payment)`/`buildIdempotentKey(String)→String`）——**只含计价、状态校验、幂等键三类纯函数，不含「快照」（快照=CmdFacade enrich）** |
 | ② | client | 保持 `OrderFacade`/`PaymentFacade` 与 Request/Response 字段签名不变 |
-| ③ | application | 定义 `OrderCmdFacade`/`OrderQueryFacade`、`PaymentCmdFacade`/`PaymentQueryFacade` 接口 |
-| ④ | domain 服务/门面 | 定义 `OrderDomainFacade`/`PaymentDomainFacade` 接口与静态 DomainService 方法签名 |
-| ⑤ | infrastructure | 定义 `OrderPO`/`OrderItemPO`/`PaymentPO`、空接口 `Mapper`，校对 `schema.sql` |
-| ⑥ | domain/ability | 复用 `UserAbility`/`ProductAbility`（`getBuyer`/`getSku`/`deductStock`） |
-| ⑦ | 仓储落地 | 静态 `POConverter` + `OrderRepositoryImpl`/`PaymentRepositoryImpl`（含条件更新、Consumer 局部更新） |
-| ⑧ | 跨服务落地 | port 层 `UserProxy`/`UserAbilityImpl`、`ProductProxy`/`ProductAbilityImpl`（含 `deduct`/`restore`）+ `FeignAuthInterceptor` 透传 Authorization + 下游错误翻译（按 HTTP 状态码） |
-| ⑨ | 领域落地 | 实现 `OrderDomainService`/`PaymentDomainService` 规则 + `OrderDomainFacadeImpl`/`PaymentDomainFacadeImpl` |
-| ⑩ | 用例编排 | `OrderCmdFacadeImpl`/`PaymentCmdFacadeImpl`（`@Transactional`）+ 逐 SKU 扣减/`restore` 回补补偿 + Mockito 测（`verify(..., never())`） |
-| ⑪ | 入口与全测 | 拆 `OrderController`/`PaymentController`（VO + 静态 Converter）+ `@Service FacadeImpl` + 全量集成测试 |
+| ③ | application | 定义 `OrderCmdFacade`（`create`/`cancel`）/`OrderQueryFacade`（`detail`/`page`）、`PaymentCmdFacade`（`create`/`mockSuccess`）/`PaymentQueryFacade`（`detail`）接口 |
+| ④ | domain 服务/门面 | 定义 `OrderDomainFacade`（`createOrder`/`getOrder`/`markPaid`/`cancel`）、`PaymentDomainFacade`（`createPayment`/`getPayment`/`markSuccess`）接口（`application/facade/domain/`） |
+| ⑤ | infrastructure | 定义 `OrderPO`/`OrderItemPO`/`PaymentPO`（`status` 用 String 对齐 schema VARCHAR）、空接口 `Mapper`、`MybatisPlusConfig`（`@MapperScan("com.xingyun.training.pay.infrastructure.db.mapper")` + `PaginationInnerInterceptor(DbType.MYSQL)`），校对 `schema.sql` |
+| ⑥ | domain/ability | 复用 `UserAbility.getBuyer(Long)→BuyerInfo`；`ProductAbility` 改为 `getSku(Long)→SkuInfo` / `deductStock(Long,int,String deductRequestId)` / `restoreStock(Long,int,String deductRequestId)`（restoreStock 为补偿落点，新增） |
+| ⑦ | 仓储落地 | 静态 `POConverter`（`enum↔String` 互转）+ `OrderRepositoryImpl`/`PaymentRepositoryImpl`；`OrderRepository.updateStatus(String orderNo, OrderStatus from, OrderStatus to)→boolean`、`PaymentRepository.updateStatus(String paymentNo, PaymentStatus from, PaymentStatus to)→boolean`（条件更新，影响行数==0 判冲突） |
+| ⑧ | 跨服务落地 | port 层 `UserProxy`（`detail(Long buyerId)`）、`ProductProxy`（`getSku(Long)`/`deductStock(Long,StockDeductRequest)`/`restoreStock(Long,StockRestoreRequest)`）+ `UserAbilityImpl`/`ProductAbilityImpl` + `FeignAuthInterceptor` 透传 + 下游错误翻译（按 HTTP 状态码）；启动类加 `@EnableFeignClients(basePackages="com.xingyun.training.pay.infrastructure.port.rpc")` |
+| ⑨ | 领域落地 | 实现 `OrderDomainService`/`PaymentDomainService` 规则 + `OrderDomainFacadeImpl`/`PaymentDomainFacadeImpl`（`application/facade/domain/impl/`，`@Service`） |
+| ⑩ | 用例编排 | `OrderCmdFacadeImpl`/`PaymentCmdFacadeImpl`（`application/facade/cmd/impl/`，写编排方法加 `@Transactional`）+ 逐 SKU 扣减/`restoreStock` 回补补偿 + Mockito 测（`verify(..., never())`） |
+| ⑪ | 入口与全测 | 拆 `@Service OrderFacadeImpl`/`PaymentFacadeImpl`（`application/facade/impl/{order,payment}/`）+ `@RestController OrderController`/`PaymentController`（VO + 静态 Converter）+ 全量集成测试 |
 
 验收：`mvn -f pay-service/pom.xml clean test` 全绿；Swagger/curl 完成「登录 → 多 SKU 下单 → 改价后查详情快照不变 → 连点两次发起支付复用同一 paymentNo → 两次 mock-success 幂等 → 订单转 PAID」，且无 Token 401 / 买家禁用 403 / role 非 BUYER 403 / 库存不足 409 / 非法状态 409。

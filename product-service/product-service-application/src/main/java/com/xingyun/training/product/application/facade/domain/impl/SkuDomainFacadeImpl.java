@@ -34,8 +34,11 @@ public class SkuDomainFacadeImpl implements SkuDomainFacade {
 
     @Override
     public boolean deductStock(Long skuId, int quantity) {
-        skuRepository.findById(skuId)
+        Sku sku = skuRepository.findByIdWithProductName(skuId)
                 .orElseThrow(() -> new BizException(ProductServiceErrorCode.SKU_NOT_FOUND));
+        if (sku.getStatus() == null || sku.getStatus() != 1) {
+            throw new BizException(ProductServiceErrorCode.SKU_NOT_FOUND);
+        }
         boolean deducted = skuRepository.deductStock(skuId, quantity);
         if (!deducted) {
             throw new BizException(ProductServiceErrorCode.STOCK_NOT_ENOUGH);
